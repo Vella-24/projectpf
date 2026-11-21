@@ -23,7 +23,16 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'unit',
     ];
+
+    /**
+     * Nama Unit Pengelolaan (Fakultas / Umum)
+     */
+    public function getNamaUnitAttribute(): string
+    {
+        return \App\Helpers\FakultasHelper::getNamaByKode($this->unit, true);
+    }
 
     /**
      * The attributes that should be hidden for serialization.

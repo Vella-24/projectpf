@@ -86,11 +86,46 @@
             background: #5f1721;
         }
 
-        .error-message {
-            margin-top: 15px;
-            color: #c62828;
-            font-size: 14px;
+        .force-login-box {
+            margin-top: 16px;
+            background: #fff8e1;
+            border: 1px solid #ffe082;
+            border-radius: 10px;
+            padding: 14px 16px;
+            font-size: 13px;
+            color: #5d4037;
+        }
+
+        .force-login-box p {
+            margin: 0 0 10px 0;
+            line-height: 1.5;
+        }
+
+        .force-login-btn {
+            display: block;
+            width: 100%;
+            height: 40px;
+            border: none;
+            border-radius: 7px;
+            background: #e65100;
+            color: white;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .force-login-btn:hover {
+            background: #bf360c;
+        }
+
+        .cancel-link {
+            display: block;
             text-align: center;
+            margin-top: 8px;
+            font-size: 12px;
+            color: #999;
+            text-decoration: underline;
+            cursor: pointer;
         }
     </style>
 </head>
@@ -113,6 +148,8 @@
                     id="email"
                     name="email"
                     placeholder="Masukkan email"
+                    value="{{ old('email', session('email_terkunci', '')) }}"
+                    {{ session('show_paksa_login') ? 'readonly style=background:#f5f5f5' : '' }}
                     required
                 >
             </div>
@@ -128,19 +165,28 @@
                 >
             </div>
 
-            <button type="submit" class="login-button">
-                Login
+            @if(session('show_paksa_login'))
+                <input type="hidden" name="email" value="{{ session('email_terkunci') }}">
+                <input type="hidden" name="paksa_login" value="1">
+            @endif
+
+            <button type="submit" class="login-button" style="{{ session('show_paksa_login') ? 'background:#e65100;' : '' }}">
+                {{ session('show_paksa_login') ? '🔓 Paksa Login & Keluarkan Sesi Lain' : 'Login' }}
             </button>
         </form>
 
+        @if(session('show_paksa_login'))
+            <a href="/login" class="cancel-link">← Batal, kembali ke login</a>
+        @endif
+
         @if (session('error'))
-            <p class="error-message">
+            <p class="error-message" style="margin-top:15px; color:#c62828; font-size:14px; text-align:center;">
                 {{ session('error') }}
             </p>
         @endif
 
         @if ($errors->any())
-            <p class="error-message">
+            <p style="margin-top:10px; color:#c62828; font-size:13px; text-align:center;">
                 {{ $errors->first() }}
             </p>
         @endif

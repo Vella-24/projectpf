@@ -16,6 +16,8 @@ class ValidatorController extends Controller
     public function index(Request $request)
     {
         $status = $request->get('status', '1');
+        $userUnit = session('user.unit', 'umum');
+        $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
 
         $query = Pertanyaan::with([
             'kategori',
@@ -23,7 +25,9 @@ class ValidatorController extends Controller
             'validator',
             'riwayatJawaban.user',
             'pembaruanDimintaOlehUser',
-        ])->latest();
+        ])
+        ->where('fakultas', $userUnit)
+        ->latest();
 
         if ($status === 'semua') {
             $query->where(function($q) {
@@ -64,7 +68,7 @@ class ValidatorController extends Controller
 
         $pertanyaans = $query->paginate(10)->withQueryString();
 
-        return view('validator.index', compact('pertanyaans', 'status'));
+        return view('validator.index', compact('pertanyaans', 'status', 'userUnit', 'namaUserUnit'));
     }
 
     /**
@@ -72,7 +76,10 @@ class ValidatorController extends Controller
      */
     public function show($id)
     {
-        $pertanyaan = Pertanyaan::with(['kategori', 'user', 'tags', 'riwayatJawaban.user'])->findOrFail($id);
+        $userUnit = session('user.unit', 'umum');
+        $pertanyaan = Pertanyaan::with(['kategori', 'user', 'tags', 'riwayatJawaban.user'])
+            ->where('fakultas', $userUnit)
+            ->findOrFail($id);
         return view('validator.show', compact('pertanyaan'));
     }
 
@@ -81,7 +88,8 @@ class ValidatorController extends Controller
      */
     public function updateStatus(Request $request, $id)
     {
-        $pertanyaan = Pertanyaan::findOrFail($id);
+        $userUnit = session('user.unit', 'umum');
+        $pertanyaan = Pertanyaan::where('fakultas', $userUnit)->findOrFail($id);
 
         // Pastikan hanya Validator yang mengambil pertanyaan
         // yang boleh memberikan keputusan
@@ -129,15 +137,35 @@ class ValidatorController extends Controller
                     $pertanyaan->searchable();
                 } catch (\Throwable $e) {}
 
-                Notifikasi::create([
-                    'user_id' => $pertanyaan->user_id,
-                    'role' => 'data_entry',
-                    'pertanyaan_id' => $pertanyaan->id,
-                    'tipe' => 'pembaruan_disetujui',
-                    'judul' => 'Pembaruan Jawaban Disetujui',
-                    'pesan' => "Pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" telah disetujui oleh Validator dan langsung tayang menggantikan jawaban lama.",
-                    'link' => route('pertanyaan.show', $pertanyaan->id),
-                ]);
+                // Notifikasi persetujuan pembaruan KHUSUS untuk Data Entry yang menginput/mengajukan pertanyaan ini
+                $targetUserId = $pertanyaan->user_id;
+                if (!$targetUserId) {
+                    $targetUserId = \App\Models\User::where('unit', $pertanyaan->fakultas)
+                        ->where('role', 'data_entry')
+                        ->value('id');
+                }
+
+                if ($targetUserId) {
+                    Notifikasi::create([
+                        'user_id' => $targetUserId,
+                        'role' => null, // Khusus untuk Data Entry pembuat/penginput
+                        'pertanyaan_id' => $pertanyaan->id,
+                        'tipe' => 'pembaruan_disetujui',
+                        'judul' => 'Pembaruan Jawaban Disetujui',
+                        'pesan' => "Pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" telah disetujui oleh Validator dan langsung tayang menggantikan jawaban lama.",
+                        'link' => route('pertanyaan.show', $pertanyaan->id),
+                    ]);
+                } else {
+                    Notifikasi::create([
+                        'user_id' => null,
+                        'role' => 'data_entry',
+                        'pertanyaan_id' => $pertanyaan->id,
+                        'tipe' => 'pembaruan_disetujui',
+                        'judul' => 'Pembaruan Jawaban Disetujui',
+                        'pesan' => "Pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" telah disetujui oleh Validator dan langsung tayang menggantikan jawaban lama.",
+                        'link' => route('pertanyaan.show', $pertanyaan->id),
+                    ]);
+                }
 
                 $redirectStatus = $request->input('redirect_status', '1');
                 return redirect()->route('validator.index', ['status' => $redirectStatus])
@@ -151,15 +179,35 @@ class ValidatorController extends Controller
                     'catatan_validator' => $catatan,
                 ]);
 
-                Notifikasi::create([
-                    'user_id' => $pertanyaan->user_id,
-                    'role' => 'data_entry',
-                    'pertanyaan_id' => $pertanyaan->id,
-                    'tipe' => 'pembaruan_ditolak',
-                    'judul' => 'Pembaruan Jawaban Perlu Perbaikan',
-                    'pesan' => "Pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" ditolak dan memerlukan perbaikan ulang. Catatan: {$catatan}",
-                    'link' => route('pertanyaan.edit', $pertanyaan->id),
-                ]);
+                // Notifikasi penolakan pembaruan KHUSUS untuk Data Entry yang menginput pertanyaan ini
+                $targetUserId = $pertanyaan->user_id;
+                if (!$targetUserId) {
+                    $targetUserId = \App\Models\User::where('unit', $pertanyaan->fakultas)
+                        ->where('role', 'data_entry')
+                        ->value('id');
+                }
+
+                if ($targetUserId) {
+                    Notifikasi::create([
+                        'user_id' => $targetUserId,
+                        'role' => null, // Khusus untuk Data Entry pembuat/penginput
+                        'pertanyaan_id' => $pertanyaan->id,
+                        'tipe' => 'pembaruan_ditolak',
+                        'judul' => 'Pembaruan Jawaban Perlu Perbaikan',
+                        'pesan' => "Pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" ditolak dan memerlukan perbaikan ulang. Catatan: {$catatan}",
+                        'link' => route('pertanyaan.edit', $pertanyaan->id),
+                    ]);
+                } else {
+                    Notifikasi::create([
+                        'user_id' => null,
+                        'role' => 'data_entry',
+                        'pertanyaan_id' => $pertanyaan->id,
+                        'tipe' => 'pembaruan_ditolak',
+                        'judul' => 'Pembaruan Jawaban Perlu Perbaikan',
+                        'pesan' => "Pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" ditolak dan memerlukan perbaikan ulang. Catatan: {$catatan}",
+                        'link' => route('pertanyaan.edit', $pertanyaan->id),
+                    ]);
+                }
 
                 $redirectStatus = $request->input('redirect_status', '1');
                 return redirect()->route('validator.index', ['status' => $redirectStatus])
@@ -198,8 +246,10 @@ class ValidatorController extends Controller
         $userId = session('user.id');
 
         $hasil = DB::transaction(function () use ($id, $userId) {
+            $userUnit = session('user.unit', 'umum');
 
             $pertanyaan = Pertanyaan::where('id', $id)
+                ->where('fakultas', $userUnit)
                 ->lockForUpdate()
                 ->firstOrFail();
 

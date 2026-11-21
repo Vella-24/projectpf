@@ -9,9 +9,17 @@
 
     <!-- HEADER HALAMAN -->
     <div>
-        <h2 class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-gray-900 tracking-tight">
-            Pertanyaan Mahasiswa
-        </h2>
+        <div class="flex items-center gap-3 mb-1">
+            <h2 class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-gray-900 tracking-tight">
+                Pertanyaan Mahasiswa
+            </h2>
+            @if(isset($userUnit) && isset($namaUserUnit))
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border
+                    {{ $userUnit === 'umum' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-rose-50 text-[#741228] border-rose-200' }}">
+                    {{ $userUnit === 'umum' ? '🏛️' : '🎓' }} {{ $namaUserUnit }}
+                </span>
+            @endif
+        </div>
         <p class="text-xs sm:text-sm text-gray-500 mt-1 font-medium">
             Kelola pertanyaan lanjutan yang dikirim mahasiswa melalui portal ASK UBAYA. Klik kartu di bawah untuk memfilter daftar pertanyaan secara instan.
         </p>
@@ -237,7 +245,7 @@
 
                             <!-- PERTANYAAN MAHASISWA -->
                             <h4 class="text-base sm:text-lg font-bold text-gray-900 leading-snug">
-                                {{ $item->isi_pertanyaan }}
+                                {{ $item->isi_pertanyaan_bersih }}
                             </h4>
 
                             <!-- FAQ TERKAIT -->
@@ -264,6 +272,13 @@
                                     <i class="fas fa-user text-gray-400 w-4"></i>
                                     <span>
                                         {{ $item->nama_mahasiswa }}
+                                    </span>
+                                </div>
+                            @elseif(!empty($item->nrp))
+                                <div class="flex items-center gap-2 text-xs text-gray-500">
+                                    <i class="fas fa-id-card text-gray-400 w-4"></i>
+                                    <span>
+                                        NRP {{ $item->nrp }}
                                     </span>
                                 </div>
                             @endif

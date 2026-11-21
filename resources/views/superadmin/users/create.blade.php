@@ -74,6 +74,20 @@
                     @enderror
                 </div>
 
+                <!-- Unit Penempatan -->
+                <div>
+                    <label for="unit" class="block text-sm font-bold text-gray-800 mb-1.5">Unit Penempatan</label>
+                    <select name="unit" id="unit" required
+                            class="w-full px-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-gray-800 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition cursor-pointer">
+                        <option value="umum" {{ old('unit', 'umum') == 'umum' ? 'selected' : '' }}>🏛️ Umum (Pusat UBAYA)</option>
+                        @foreach($daftarFakultas as $kode => $nama)
+                            <option value="{{ $kode }}" {{ old('unit') == $kode ? 'selected' : '' }}>🎓 {{ $nama }}</option>
+                        @endforeach
+                    </select>
+                    <p class="text-xs text-gray-400 mt-1">Super Admin selalu ditempatkan di Unit Umum (otomatis).</p>
+                    @error('unit') <p class="text-xs text-rose-600 mt-1.5 font-medium">{{ $message }}</p> @enderror
+                </div>
+
                 <!-- Action Buttons -->
                 <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                     <a href="{{ route('superadmin.index') }}" class="px-5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition">
@@ -85,6 +99,17 @@
                 </div>
 
             </form>
+
+            <script>
+            function syncUnitWithRole() {
+                const role = document.getElementById('role').value;
+                const unit = document.getElementById('unit');
+                if (role === 'super_admin') { unit.value = 'umum'; unit.disabled = true; }
+                else { unit.disabled = false; }
+            }
+            document.getElementById('role').addEventListener('change', syncUnitWithRole);
+            syncUnitWithRole();
+            </script>
         </div>
     </div>
 @endsection

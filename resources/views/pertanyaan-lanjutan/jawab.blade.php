@@ -63,25 +63,31 @@
             </p>
 
             <p class="text-base font-bold text-gray-900">
-                {{ $tugas->isi_pertanyaan }}
+                {{ $tugas->isi_pertanyaan_bersih }}
             </p>
 
             <div class="mt-4 pt-4 border-t border-rose-100 text-xs text-gray-500 space-y-1">
                 <p>
                     <strong>Mahasiswa:</strong>
-                    {{ $tugas->nama_mahasiswa }}
+                    {{ $tugas->nama_mahasiswa ?: ($tugas->nrp ? 'Mahasiswa (NRP ' . $tugas->nrp . ')' : '-') }}
                 </p>
+                @if($tugas->nrp)
+                <p>
+                    <strong>NRP:</strong>
+                    {{ $tugas->nrp }}
+                </p>
+                @endif
                 <p>
                     <strong>Email:</strong>
                     {{ $tugas->email_mahasiswa }}
                 </p>
                 <p>
                     <strong>FAQ asal:</strong>
-                    {{ $tugas->pertanyaan->judul_pertanyaan ?? '-' }}
+                    {{ $tugas->pertanyaan?->judul_pertanyaan ?? '-' }}
                 </p>
                 <p>
                     <strong>Kategori:</strong>
-                    {{ $tugas->pertanyaan->kategori->nama_kategori ?? '-' }}
+                    {{ $tugas->pertanyaan?->kategori?->nama_kategori ?? '-' }}
                 </p>
             </div>
 
@@ -131,7 +137,7 @@
                 name="judul_pertanyaan"
                 required
                 maxlength="1000"
-                value="{{ old('judul_pertanyaan', $tugas->faqBaru->judul_pertanyaan ?? $tugas->isi_pertanyaan) }}"
+                value="{{ old('judul_pertanyaan', $tugas->faqBaru->judul_pertanyaan ?? $tugas->isi_pertanyaan_bersih) }}"
                 class="w-full px-5 py-3.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] text-sm"
             >
 
@@ -139,6 +145,26 @@
                 Judul FAQ diisi dari pertanyaan mahasiswa dan dapat diperjelas sebelum dikirim.
             </p>
         </div>
+
+        @if(!$tugas->pertanyaan)
+        <!-- KATEGORI (hanya muncul jika pertanyaan mandiri / pertanyaan_id null) -->
+        <div class="mb-6">
+            <label for="kategori_id" class="block text-sm font-bold text-gray-900 mb-2">
+                Kategori FAQ
+                <span class="text-red-600">*</span>
+            </label>
+            <select name="kategori_id" id="kategori_id" required
+                    class="w-full px-5 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] text-sm">
+                <option value="">-- Pilih Kategori --</option>
+                @foreach($kategoris as $kat)
+                    <option value="{{ $kat->id }}" {{ old('kategori_id') == $kat->id ? 'selected' : '' }}>
+                        {{ $kat->nama_kategori }}
+                    </option>
+                @endforeach
+            </select>
+            <p class="text-xs text-gray-400 mt-2">Pilih kategori yang paling sesuai untuk FAQ ini.</p>
+        </div>
+        @endif
 
         <!-- ISI JAWABAN -->
         <div class="mb-7">

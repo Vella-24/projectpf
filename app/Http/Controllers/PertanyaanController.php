@@ -20,9 +20,13 @@ class PertanyaanController extends Controller
             abort(403);
         }
 
+        $userUnit = session('user.unit', 'umum');
+        $userId = session('user.id');
+
         $query = Pertanyaan::with(['kategori', 'user'])
-        ->where('user_id', session('user.id'))
-        ->latest();
+            ->where('fakultas', $userUnit)
+            ->where('user_id', $userId)
+            ->latest();
 
         // Filter berdasarkan kategori jika dipilih
         if ($request->filled('kategori_id')) {
@@ -57,14 +61,22 @@ class PertanyaanController extends Controller
         $pertanyaans = $query->paginate(10)->withQueryString();
         $kategoris = Kategori::orderBy('nama_kategori')->get();
 
-        $userId = session('user.id');
-        $queryStat = Pertanyaan::where('user_id', $userId);
+        // Statistik UNIT (semua data entry di unit ini) — untuk info banner unit
+        $queryStatUnit = Pertanyaan::where('fakultas', $userUnit);
+        $totalUnitSemua     = (clone $queryStatUnit)->count();
+        $totalUnitDisetujui = (clone $queryStatUnit)->where('status', 2)->count();
 
-        $totalSemua     = (clone $queryStat)->count();
-        $totalMenunggu  = (clone $queryStat)->where('status', 1)->count();
-        $totalDisetujui = (clone $queryStat)->where('status', 2)->count();
-        $totalDitolak   = (clone $queryStat)->where('status', 3)->count();
-        $totalPerluPembaruan = (clone $queryStat)->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_PERLU)->count();
+        // Statistik PERSONAL (hanya pertanyaan yang diinput oleh akun ini)
+        $queryStatPersonal = Pertanyaan::where('fakultas', $userUnit)->where('user_id', $userId);
+        $totalSemua     = (clone $queryStatPersonal)->count();
+        $totalMenunggu  = (clone $queryStatPersonal)->where('status', 1)->count();
+        $totalDisetujui = (clone $queryStatPersonal)->where('status', 2)->count();
+        $totalDitolak   = (clone $queryStatPersonal)->where('status', 3)->count();
+        $totalPerluPembaruan = (clone $queryStatPersonal)
+            ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_PERLU)
+            ->count();
+
+        $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
 
         return view('pertanyaan.index', compact(
             'pertanyaans',
@@ -73,7 +85,11 @@ class PertanyaanController extends Controller
             'totalMenunggu',
             'totalDisetujui',
             'totalDitolak',
-            'totalPerluPembaruan'
+            'totalPerluPembaruan',
+            'totalUnitSemua',
+            'totalUnitDisetujui',
+            'userUnit',
+            'namaUserUnit'
         ));
     }
 
@@ -84,9 +100,10 @@ class PertanyaanController extends Controller
     {
         $kategoris = Kategori::orderBy('nama_kategori')->get();
         $tags = Tag::orderBy('nama_tag')->get();
-        $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
+        $userUnit = session('user.unit', 'umum');
+        $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
 
-        return view('pertanyaan.create', compact('kategoris', 'tags', 'daftarFakultas'));
+        return view('pertanyaan.create', compact('kategoris', 'tags', 'userUnit', 'namaUserUnit'));
     }
 
     /**
@@ -103,7 +120,6 @@ class PertanyaanController extends Controller
 
         $validated = $request->validate([
             'kategori_id' => 'required|exists:kategoris,id',
-            'fakultas' => 'nullable|string|in:umum,11,12,13,14,15,16,17,18,19',
             'judul_pertanyaan' => 'required|string|max:1000',
             'isi_jawaban' => 'required|string',
             'status' => 'required|integer|in:0,1',
@@ -117,7 +133,17 @@ class PertanyaanController extends Controller
             'status.required' => 'Status pertanyaan wajib dipilih.',
         ]);
 
-        $validated['fakultas'] = $validated['fakultas'] ?? 'umum';
+        $userUnit = session('user.unit', 'umum');
+        $validated['fakultas'] = $userUnit;
+
+        // Cek kemiripan pertanyaan di server-side (hanya unit sendiri & umum)
+        $kemiripan = $this->temukanPertanyaanMirip($validated['judul_pertanyaan'], null, 70.0, $userUnit);
+        if ($kemiripan) {
+            $namaFak = \App\Helpers\FakultasHelper::getNamaByKode($kemiripan['fakultas'] ?? 'umum', true);
+            return back()->withInput()->withErrors([
+                'judul_pertanyaan' => "Pertanyaan tidak dapat disimpan karena terdeteksi serupa ({$kemiripan['kemiripan']}%) dengan pertanyaan yang sudah ada pada Unit {$namaFak}: \"{$kemiripan['judul_pertanyaan']}\". Silakan ubah teks pertanyaan agar tidak duplikat."
+            ]);
+        }
 
         $daftarTag = $validated['tags'] ?? []; //ambil daftar kata kunci
         unset($validated['tags']);
@@ -164,7 +190,8 @@ class PertanyaanController extends Controller
         $query = Pertanyaan::with(['kategori', 'user', 'tags', 'riwayatJawaban.user']);
 
         if (session('user.role') === 'data_entry') {
-            $query->where('user_id', session('user.id'));
+            $userUnit = session('user.unit', 'umum');
+            $query->where('fakultas', $userUnit);
         }
 
         $pertanyaan = $query->findOrFail($id);
@@ -177,10 +204,11 @@ class PertanyaanController extends Controller
      */
     public function edit($id)
     {
-        $pertanyaan = Pertanyaan::where('user_id', session('user.id'))->findOrFail($id);
+        $userUnit = session('user.unit', 'umum');
+        $pertanyaan = Pertanyaan::where('fakultas', $userUnit)->findOrFail($id);
         $kategoris = Kategori::orderBy('nama_kategori')->get();
         $tags = Tag::orderBy('nama_tag')->get();
-        $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
+        $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
         $pertanyaan->load('tags');
 
         if ($pertanyaan->isLockedForDataEntry()) {
@@ -188,7 +216,14 @@ class PertanyaanController extends Controller
                 ->with('error', 'Pertanyaan yang sudah disetujui dan tayang terkunci dan tidak dapat diedit tanpa adanya instruksi pembaruan dari Validator atau Super Admin.');
         }
 
-        return view('pertanyaan.edit', compact('pertanyaan', 'kategoris', 'tags', 'daftarFakultas'));
+        // Jika instruksi pembaruan kebijakan aktif, pastikan hanya Data Entry yang menginput pertanyaan ini yang dapat mengeditnya
+        if ($pertanyaan->is_perlu_pembaruan && $pertanyaan->user_id && (int) $pertanyaan->user_id !== (int) session('user.id')) {
+            $namaPenginput = $pertanyaan->user?->name ?? 'Data Entry penginput';
+            return redirect()->route('pertanyaan.index')
+                ->with('error', "Pembaruan kebijakan untuk pertanyaan ini ditugaskan khusus kepada penginput aslinya ({$namaPenginput}).");
+        }
+
+        return view('pertanyaan.edit', compact('pertanyaan', 'kategoris', 'tags', 'userUnit', 'namaUserUnit'));
     }
 
     /**
@@ -196,7 +231,20 @@ class PertanyaanController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $pertanyaan = Pertanyaan::where('user_id', session('user.id'))->findOrFail($id);
+        $userUnit = session('user.unit', 'umum');
+        $pertanyaan = Pertanyaan::where('fakultas', $userUnit)->findOrFail($id);
+
+        if ($pertanyaan->isLockedForDataEntry()) {
+            return redirect()->route('pertanyaan.index')
+                ->with('error', 'Pertanyaan terkunci dan tidak dapat diubah.');
+        }
+
+        // Jika instruksi pembaruan kebijakan aktif, pastikan hanya Data Entry yang menginput pertanyaan ini yang dapat memperbarui
+        if ($pertanyaan->is_perlu_pembaruan && $pertanyaan->user_id && (int) $pertanyaan->user_id !== (int) session('user.id')) {
+            $namaPenginput = $pertanyaan->user?->name ?? 'Data Entry penginput';
+            return redirect()->route('pertanyaan.index')
+                ->with('error', "Pembaruan kebijakan untuk pertanyaan ini ditugaskan khusus kepada penginput aslinya ({$namaPenginput}).");
+        }
 
         $jawabanLama = $pertanyaan->isi_jawaban;
 
@@ -209,7 +257,6 @@ class PertanyaanController extends Controller
 
         $validated = $request->validate([
             'kategori_id' => 'required|exists:kategoris,id',
-            'fakultas' => 'nullable|string|in:umum,11,12,13,14,15,16,17,18,19',
             'judul_pertanyaan' => 'required|string|max:1000',
             'isi_jawaban' => 'required|string',
             'status' => 'required|integer|in:0,1,2,3',
@@ -223,12 +270,88 @@ class PertanyaanController extends Controller
             'status.required' => 'Status pertanyaan wajib dipilih.',
         ]);
 
-        $validated['fakultas'] = $validated['fakultas'] ?? 'umum';
+        $validated['fakultas'] = $userUnit;
+
+        // Cek kemiripan pertanyaan di server-side (hanya unit sendiri & umum)
+        $kemiripan = $this->temukanPertanyaanMirip($validated['judul_pertanyaan'], $pertanyaan->id, 70.0, $userUnit);
+        if ($kemiripan) {
+            $namaFak = \App\Helpers\FakultasHelper::getNamaByKode($kemiripan['fakultas'] ?? 'umum', true);
+            return back()->withInput()->withErrors([
+                'judul_pertanyaan' => "Pertanyaan tidak dapat disimpan karena terdeteksi serupa ({$kemiripan['kemiripan']}%) dengan pertanyaan yang sudah ada pada Unit {$namaFak}: \"{$kemiripan['judul_pertanyaan']}\". Silakan ubah teks pertanyaan agar tidak duplikat."
+            ]);
+        }
 
         $daftarTag = $validated['tags'] ?? [];
         unset($validated['tags']);
 
         $tagLama = $pertanyaan->tags()->pluck('tags.id')->toArray();
+
+        // JIKA INI MERUPAKAN PEMBARUAN KEBIJAKAN BARU (STATUS_PEMBARUAN_PERLU)
+        if ($pertanyaan->is_perlu_pembaruan) {
+            // 1. Simpan jawaban baru ke draft_jawaban
+            // 2. Jawaban lama TETAP berada di isi_jawaban agar tetap tayang di halaman mahasiswa
+            // 3. Status utama TETAP DISETUJUI (2) agar pertanyaan tetap tayang
+            // 4. status_pembaruan diubah menjadi STATUS_PEMBARUAN_MENUNGGU sehingga tombol edit terkunci kembali untuk Data Entry
+            $pertanyaan->update([
+                'kategori_id' => $validated['kategori_id'],
+                'judul_pertanyaan' => $validated['judul_pertanyaan'],
+                'draft_jawaban' => $validated['isi_jawaban'],
+                'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_MENUNGGU,
+                'status' => Pertanyaan::DISETUJUI,
+                'fakultas' => $userUnit,
+            ]);
+
+            // Hubungkan pertanyaan dengan tag yang dipilih
+            $idTags = [];
+            foreach ($daftarTag as $namaTag) {
+                $namaTag = strtolower(trim($namaTag));
+                if ($namaTag === '') continue;
+                $tag = Tag::firstOrCreate(['nama_tag' => $namaTag]);
+                $idTags[] = $tag->id;
+            }
+            $idTags = array_unique($idTags);
+            $pertanyaan->tags()->sync($idTags);
+
+            $tagDihapus = array_diff($tagLama, $idTags);
+            foreach ($tagDihapus as $idTag) {
+                $tag = Tag::find($idTag);
+                if ($tag && $tag->pertanyaans()->count() === 0) {
+                    $tag->delete();
+                }
+            }
+
+            // Kirim notifikasi ke Validator unit terkait
+            $targetValidators = \App\Models\User::where('unit', $userUnit)
+                ->where('role', 'validator')
+                ->pluck('id');
+
+            if ($targetValidators->isEmpty()) {
+                Notifikasi::create([
+                    'user_id' => null,
+                    'role' => 'validator',
+                    'pertanyaan_id' => $pertanyaan->id,
+                    'tipe' => 'pembaruan_menunggu',
+                    'judul' => 'Pembaruan Jawaban Menunggu Validasi',
+                    'pesan' => "Data Entry telah mengirimkan pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" sesuai arahan kebijakan baru. Silakan periksa perbandingannya.",
+                    'link' => route('validator.index', ['status' => 'pembaruan']),
+                ]);
+            } else {
+                foreach ($targetValidators as $vId) {
+                    Notifikasi::create([
+                        'user_id' => $vId,
+                        'role' => 'validator',
+                        'pertanyaan_id' => $pertanyaan->id,
+                        'tipe' => 'pembaruan_menunggu',
+                        'judul' => 'Pembaruan Jawaban Menunggu Validasi',
+                        'pesan' => "Data Entry telah mengirimkan pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" sesuai arahan kebijakan baru. Silakan periksa perbandingannya.",
+                        'link' => route('validator.index', ['status' => 'pembaruan']),
+                    ]);
+                }
+            }
+
+            return redirect()->route('pertanyaan.index')
+                ->with('sukses', 'Pembaruan jawaban berhasil dikirim ke Validator! Selama proses pemeriksaan, pertanyaan terkunci kembali dan jawaban lama tetap aktif tayang di halaman mahasiswa.');
+        }
 
         $pertanyaan->update($validated);
 
@@ -287,11 +410,12 @@ class PertanyaanController extends Controller
      */
     public function destroy($id)
     {
-        $pertanyaan = Pertanyaan::where('user_id', session('user.id'))->findOrFail($id);
+        $userUnit = session('user.unit', 'umum');
+        $pertanyaan = Pertanyaan::where('fakultas', $userUnit)->findOrFail($id);
 
         if ($pertanyaan->isLockedDeleteForDataEntry()) {
             return redirect()->route('pertanyaan.index')
-                ->with('error', 'Pertanyaan yang sudah disetujui dan tayang tidak dapat dihapus oleh Data Entry.');
+                ->with('error', 'Pertanyaan yang sedang menunggu validasi atau sudah disetujui tidak dapat dihapus oleh Data Entry.');
         }
 
         //simpen id tag yg digunakan pertanyaan ini
@@ -337,16 +461,38 @@ class PertanyaanController extends Controller
             'pembaruan_diminta_pada' => now(),
         ]);
 
-        // Buat notifikasi khusus untuk Data Entry pembuat pertanyaan
-        Notifikasi::create([
-            'user_id' => $pertanyaan->user_id,
-            'role' => 'data_entry',
-            'pertanyaan_id' => $pertanyaan->id,
-            'tipe' => 'perlu_pembaruan',
-            'judul' => 'Perlu Pembaruan Kebijakan Baru',
-            'pesan' => "Pertanyaan \"{$pertanyaan->judul_pertanyaan}\" memerlukan pembaruan jawaban kebijakan baru. Arahan: {$validated['catatan_pembaruan']}",
-            'link' => route('pertanyaan.edit', $pertanyaan->id),
-        ]);
+        // Buat notifikasi KHUSUS untuk Data Entry yang menginput pertanyaan ini
+        $targetUserId = $pertanyaan->user_id;
+
+        // Fallback jika pertanyaan lama belum tercatat user_id-nya
+        if (!$targetUserId) {
+            $targetUserId = \App\Models\User::where('unit', $pertanyaan->fakultas)
+                ->where('role', 'data_entry')
+                ->value('id');
+        }
+
+        if ($targetUserId) {
+            Notifikasi::create([
+                'user_id' => $targetUserId,
+                'role' => null, // Khusus untuk user_id tersebut (bukan broadcast ke semua data entry)
+                'pertanyaan_id' => $pertanyaan->id,
+                'tipe' => 'perlu_pembaruan',
+                'judul' => 'Perlu Pembaruan Kebijakan Baru',
+                'pesan' => "Pertanyaan \"{$pertanyaan->judul_pertanyaan}\" yang Anda input memerlukan pembaruan jawaban kebijakan baru. Arahan: {$validated['catatan_pembaruan']}",
+                'link' => route('pertanyaan.edit', $pertanyaan->id),
+            ]);
+        } else {
+            // Jika tidak ada data entry spesifik di unit tersebut, simpan sebagai role fallback
+            Notifikasi::create([
+                'user_id' => null,
+                'role' => 'data_entry',
+                'pertanyaan_id' => $pertanyaan->id,
+                'tipe' => 'perlu_pembaruan',
+                'judul' => 'Perlu Pembaruan Kebijakan Baru',
+                'pesan' => "Pertanyaan \"{$pertanyaan->judul_pertanyaan}\" memerlukan pembaruan jawaban kebijakan baru. Arahan: {$validated['catatan_pembaruan']}",
+                'link' => route('pertanyaan.edit', $pertanyaan->id),
+            ]);
+        }
 
         return back()->with('sukses', 'Permintaan pembaruan jawaban berhasil dikirim ke Data Entry. Akses edit pertanyaan telah dibuka untuk Data Entry sementara jawaban lama tetap tayang di halaman mahasiswa.');
     }
@@ -376,7 +522,9 @@ class PertanyaanController extends Controller
 
         Notifikasi::where(function ($q) use ($userId, $userRole) {
             $q->where('user_id', $userId)
-              ->orWhere('role', $userRole);
+              ->orWhere(function ($q2) use ($userRole) {
+                  $q2->whereNull('user_id')->where('role', $userRole);
+              });
         })
         ->where('dibaca', false)
         ->update(['dibaca' => true]);
@@ -388,10 +536,13 @@ class PertanyaanController extends Controller
     {
         $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
 
-        $nrp = trim((string) $request->get('nrp', ''));
-        $fakultasMahasiswa = \App\Helpers\FakultasHelper::getKodeFromNrp($nrp);
+        $rawNrp = trim((string) $request->get('nrp', ''));
+        $cleanNrp = preg_replace('/\D/', '', $rawNrp);
+        // NRP harus minimal dan tepat 9 digit angka untuk mengaktifkan personalisasi
+        $nrp = (strlen($cleanNrp) === 9) ? $cleanNrp : '';
+        $fakultasMahasiswa = $nrp ? \App\Helpers\FakultasHelper::getKodeFromNrp($nrp) : null;
         $namaFakultasMahasiswa = $fakultasMahasiswa ? \App\Helpers\FakultasHelper::getNamaByKode($fakultasMahasiswa) : null;
-        $infoMahasiswa = \App\Helpers\FakultasHelper::getInfoFromNrp($nrp);
+        $infoMahasiswa = $nrp ? \App\Helpers\FakultasHelper::getInfoFromNrp($nrp) : null;
         $tampilkanSemua = $request->boolean('tampilkan_semua');
         $filterFakultas = $request->get('fakultas');
 
@@ -467,23 +618,21 @@ class PertanyaanController extends Controller
      */
     protected function applyPersonalisasiQuery($query, Request $request): void
     {
-        $nrp = trim((string) $request->get('nrp', ''));
-        $fakultasMahasiswa = \App\Helpers\FakultasHelper::getKodeFromNrp($nrp);
-        $tampilkanSemua = $request->boolean('tampilkan_semua');
-        $filterFakultas = $request->get('fakultas');
+        $rawNrp = trim((string) $request->get('nrp', ''));
+        $cleanNrp = preg_replace('/\D/', '', $rawNrp);
+        $nrp = (strlen($cleanNrp) === 9) ? $cleanNrp : '';
+        $fakultasMahasiswa = $nrp ? \App\Helpers\FakultasHelper::getKodeFromNrp($nrp) : null;
 
         if ($fakultasMahasiswa) {
-            // Mode personalisasi aktif via NRP
-            if (!$tampilkanSemua) {
-                // Sembunyikan aturan khusus fakultas lain, hanya tampilkan fakultas mahasiswa dan Umum
-                $query->where(function ($q) use ($fakultasMahasiswa) {
-                    $q->where('fakultas', $fakultasMahasiswa)
-                      ->orWhere('fakultas', 'umum')
-                      ->orWhereNull('fakultas');
-                });
-            }
+            // Mode personalisasi aktif via NRP:
+            // Sembunyikan aturan khusus fakultas lain, hanya tampilkan fakultas mahasiswa dan Umum
+            $query->where(function ($q) use ($fakultasMahasiswa) {
+                $q->where('fakultas', $fakultasMahasiswa)
+                  ->orWhere('fakultas', 'umum')
+                  ->orWhereNull('fakultas');
+            });
 
-            // Urutkan: Jawaban khusus fakultas mahasiswa di posisi teratas (0), lalu Umum (1), lalu fakultas lain (2)
+            // Urutkan: Jawaban khusus fakultas mahasiswa di posisi teratas (0), lalu Umum (1)
             $query->orderByRaw("
                 CASE 
                     WHEN fakultas = ? THEN 0 
@@ -492,27 +641,14 @@ class PertanyaanController extends Controller
                 END ASC
             ", [$fakultasMahasiswa]);
         } else {
-            // Mode non-NRP: periksa pilihan filter manual dari mahasiswa jika ada
-            if (!empty($filterFakultas) && $filterFakultas !== 'semua') {
-                if ($filterFakultas === 'umum') {
-                    $query->where(function ($q) {
-                        $q->where('fakultas', 'umum')->orWhereNull('fakultas');
-                    });
-                } else {
-                    $query->where(function ($q) use ($filterFakultas) {
-                        $q->where('fakultas', $filterFakultas)
-                          ->orWhere('fakultas', 'umum')
-                          ->orWhereNull('fakultas');
-                    });
-                    $query->orderByRaw("
-                        CASE 
-                            WHEN fakultas = ? THEN 0 
-                            WHEN fakultas = 'umum' OR fakultas IS NULL THEN 1 
-                            ELSE 2 
-                        END ASC
-                    ", [$filterFakultas]);
-                }
-            }
+            // Mode non-NRP:
+            // Tampilkan seluruh pertanyaan, dengan urutan berlabel Umum di bagian teratas, diikuti fakultas
+            $query->orderByRaw("
+                CASE 
+                    WHEN fakultas = 'umum' OR fakultas IS NULL THEN 0 
+                    ELSE 1 
+                END ASC
+            ");
         }
 
         $query->latest('updated_at');
@@ -556,6 +692,8 @@ class PertanyaanController extends Controller
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
+        $userUnit = session('user.unit', 'umum');
+
         $inputPertanyaan = trim((string) $request->input('pertanyaan', ''));
 
         // Jika teks terlalu pendek, tidak perlu diperiksa
@@ -568,9 +706,14 @@ class PertanyaanController extends Controller
             return response()->json(['matches' => []]);
         }
 
-        // Ambil semua pertanyaan yang ada di database (seluruh user/data entry)
+        // Ambil pertanyaan hanya dari unit sendiri dan unit umum
         $query = Pertanyaan::with(['kategori', 'user'])
-            ->select('id', 'judul_pertanyaan', 'isi_jawaban', 'kategori_id', 'user_id', 'status');
+            ->select('id', 'judul_pertanyaan', 'isi_jawaban', 'kategori_id', 'user_id', 'status', 'fakultas')
+            ->where(function ($q) use ($userUnit) {
+                $q->where('fakultas', $userUnit)
+                  ->orWhere('fakultas', 'umum')
+                  ->orWhereNull('fakultas');
+            });
 
         // Jika dalam mode edit, abaikan pertanyaan itu sendiri
         if ($request->filled('ignore_id')) {
@@ -625,6 +768,8 @@ class PertanyaanController extends Controller
                     'isi_jawaban' => \Illuminate\Support\Str::limit(strip_tags($item->isi_jawaban), 160),
                     'kategori' => $item->kategori->nama_kategori ?? 'Umum',
                     'pembuat' => $item->user->name ?? 'Staff Data Entry',
+                    'fakultas' => $item->fakultas ?? 'umum',
+                    'nama_fakultas' => \App\Helpers\FakultasHelper::getNamaByKode($item->fakultas ?? 'umum', true),
                     'status' => $item->status,
                     'status_label' => $statusLabel,
                     'kemiripan' => (int) round($finalScore),
@@ -649,15 +794,22 @@ class PertanyaanController extends Controller
 
     /**
      * Mencari pertanyaan yang paling mirip di database jika melewati ambang batas kemiripan (threshold 70%).
+     * Hanya memeriksa pertanyaan dalam unit yang sama dan unit Umum.
      */
-    protected function temukanPertanyaanMirip(string $judul, ?int $ignoreId = null, float $threshold = 70.0): ?array
+    protected function temukanPertanyaanMirip(string $judul, ?int $ignoreId = null, float $threshold = 70.0, string $targetUnit = 'umum'): ?array
     {
         $cleanInput = $this->normalisasiTeks($judul);
         if (mb_strlen($cleanInput, 'UTF-8') < 5) {
             return null;
         }
 
-        $query = Pertanyaan::select('id', 'judul_pertanyaan');
+        $query = Pertanyaan::select('id', 'judul_pertanyaan', 'fakultas')
+            ->where(function ($q) use ($targetUnit) {
+                $q->where('fakultas', $targetUnit)
+                  ->orWhere('fakultas', 'umum')
+                  ->orWhereNull('fakultas');
+            });
+
         if ($ignoreId) {
             $query->where('id', '!=', $ignoreId);
         }
@@ -694,6 +846,7 @@ class PertanyaanController extends Controller
                 $topMatch = [
                     'id' => $item->id,
                     'judul_pertanyaan' => $item->judul_pertanyaan,
+                    'fakultas' => $item->fakultas ?? 'umum',
                     'kemiripan' => (int) round($score),
                 ];
             }
@@ -727,8 +880,10 @@ class PertanyaanController extends Controller
             return response()->json(['matches' => []]);
         }
 
-        $nrp = trim((string) $request->get('nrp', ''));
-        $fakultasMahasiswa = \App\Helpers\FakultasHelper::getKodeFromNrp($nrp);
+        $rawNrp = trim((string) $request->get('nrp', ''));
+        $cleanNrp = preg_replace('/\D/', '', $rawNrp);
+        $nrp = (strlen($cleanNrp) === 9) ? $cleanNrp : '';
+        $fakultasMahasiswa = $nrp ? \App\Helpers\FakultasHelper::getKodeFromNrp($nrp) : null;
 
         // Ambil semua pertanyaan yang berstatus disetujui
         $pertanyaans = Pertanyaan::with('tags')

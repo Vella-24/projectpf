@@ -12,9 +12,12 @@
             <h1 class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-gray-900 tracking-tight">
                 Selamat datang, {{ session('user.name') ?? 'Staff Data Entry' }}
             </h1>
-            <p class="text-xs sm:text-sm text-gray-500 mt-1 font-medium">
-                Berikut ringkasan kontribusi pengetahuanmu hari ini. Klik kartu di bawah untuk memfilter daftar pertanyaan secara instan.
-            </p>
+            <div class="flex items-center gap-2 mt-1.5 flex-wrap">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-rose-50 text-[#741228] border border-rose-200 shadow-2xs">
+                    {{ ($userUnit ?? session('user.unit', 'umum')) === 'umum' ? '🏛️ Unit Umum (Pusat)' : '🎓 ' . ($namaUserUnit ?? \App\Helpers\FakultasHelper::getNamaByKode(session('user.unit', 'umum'), true)) }}
+                </span>
+                <span class="text-xs text-gray-500 font-medium">Pengelolaan pertanyaan terisolasi khusus unit Anda.</span>
+            </div>
         </div>
 
         <div class="shrink-0">
@@ -97,9 +100,12 @@
             </div>
             <div>
                 <h3 class="text-3xl font-extrabold text-gray-900 leading-none mb-1 group-hover:text-[#741228] transition">
-                    {{ $totalSemua ?? $pertanyaans->total() }}
+                    {{ $totalSemua ?? 0 }}
                 </h3>
-                <p class="text-xs font-semibold text-gray-400">Total kontribusi</p>
+                <p class="text-xs font-semibold text-gray-400">Kontribusi saya</p>
+                @if(($totalUnitSemua ?? 0) > 0)
+                    <p class="text-[10px] text-gray-300 mt-0.5">{{ $totalUnitSemua }} total unit</p>
+                @endif
             </div>
         </a>
 
@@ -155,6 +161,9 @@
                     {{ $totalDisetujui ?? 0 }}
                 </h3>
                 <p class="text-xs font-semibold text-gray-400">Telah diterbitkan</p>
+                @if(($totalUnitDisetujui ?? 0) > 0)
+                    <p class="text-[10px] text-gray-300 mt-0.5">{{ $totalUnitDisetujui }} total unit</p>
+                @endif
             </div>
         </a>
 
@@ -367,8 +376,8 @@
                                         </svg>
                                     </a>
 
-                                    @if($item->is_perlu_pembaruan)
-                                        <!-- Edit Terbuka Khusus Pembaruan Kebijakan -->
+                                    @if($item->is_perlu_pembaruan && (!$item->user_id || (int)$item->user_id === (int)session('user.id')))
+                                        <!-- Edit Terbuka Khusus Pembaruan Kebijakan (Penginput Pertanyaan) -->
                                         <a href="{{ route('pertanyaan.edit', $item->id) }}" 
                                            title="Perbarui Jawaban Kebijakan Baru" 
                                            class="inline-flex items-center gap-1 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition shadow-sm">
@@ -377,6 +386,14 @@
                                             </svg>
                                             <span>Perbarui</span>
                                         </a>
+                                    @elseif($item->is_perlu_pembaruan)
+                                        <!-- Terkunci untuk Data Entry lain karena pertanyaan ini ditugaskan ke penginput aslinya -->
+                                        <span class="p-2 text-amber-500 cursor-not-allowed inline-flex items-center" 
+                                              title="Perlu Pembaruan (Ditugaskan khusus kepada penginput: {{ $item->user->name ?? 'Data Entry Terkait' }})">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                            </svg>
+                                        </span>
                                     @elseif($item->isLockedForDataEntry())
                                         <!-- Terkunci Normal / Dalam Peninjauan -->
                                         <span class="p-2 text-gray-300 cursor-not-allowed inline-flex items-center" 

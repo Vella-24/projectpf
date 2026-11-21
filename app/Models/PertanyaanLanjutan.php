@@ -18,12 +18,30 @@ class PertanyaanLanjutan extends Model
         'pertanyaan_id',
         'nama_mahasiswa',
         'email_mahasiswa',
+        'nrp',
         'isi_pertanyaan',
+        'fakultas',
         'data_entry_id',
         'status',
         'diambil_pada',
         'jawaban'
     ];
+
+    /**
+     * Nama Fakultas / Unit Tujuan
+     */
+    public function getNamaFakultasAttribute(): string
+    {
+        return \App\Helpers\FakultasHelper::getNamaByKode($this->fakultas, true);
+    }
+
+    /**
+     * Badge Class styling untuk unit tujuan
+     */
+    public function getBadgeClassAttribute(): string
+    {
+        return \App\Helpers\FakultasHelper::getBadgeClass($this->fakultas);
+    }
 
     // Status dibaca sebagai integer di database
     protected $casts = [
@@ -82,6 +100,15 @@ class PertanyaanLanjutan extends Model
     public function getStatusTextAttribute(): string
     {
         return $this->status_label;
+    }
+
+    /**
+     * Teks pertanyaan yang bersih tanpa prefix [Nama - NRP ...]
+     */
+    public function getIsiPertanyaanBersihAttribute(): string
+    {
+        $isi = $this->isi_pertanyaan ?? '';
+        return trim(preg_replace('/^\[(?:.*? - )?NRP \d{9}\]\s*/s', '', $isi));
     }
 
     public function pertanyaan()

@@ -42,6 +42,11 @@ class AdminController extends Controller
             $query->where('kategori_id', $request->kategori_id);
         }
 
+        // Filter berdasarkan unit/fakultas lintas 10 unit
+        if ($request->filled('fakultas') && $request->fakultas !== 'semua') {
+            $query->where('fakultas', $request->fakultas);
+        }
+
         if ($request->filled('q')) {
             $searchTerm = trim($request->q);
             $query->where(function ($q) use ($searchTerm) {
@@ -58,15 +63,15 @@ class AdminController extends Controller
 
         $pertanyaans = $query->paginate(10)->withQueryString();
         $kategoris = Kategori::orderBy('nama_kategori')->get();
+        $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
 
-        return view('superadmin.pertanyaan.index', compact('pertanyaans', 'kategoris'));
+        return view('superadmin.pertanyaan.index', compact('pertanyaans', 'kategoris', 'daftarFakultas'));
     }
 
     public function pertanyaanCreate()
     {
         $kategoris = Kategori::orderBy('nama_kategori')->get();
         $tags = Tag::orderBy('nama_tag')->get();
-        $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
         $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
 
         return view('superadmin.pertanyaan.create', compact('kategoris', 'tags', 'daftarFakultas'));
@@ -78,6 +83,9 @@ class AdminController extends Controller
         $normalizedStatus = Pertanyaan::normalizeStatus($statusInput);
         if ($normalizedStatus !== null && in_array($normalizedStatus, [Pertanyaan::DRAFT, Pertanyaan::DISETUJUI], true)) {
             $request->merge(['status' => $normalizedStatus]);
+        } else {
+            // Default Super Admin: Langsung Tayang (DISETUJUI)
+            $request->merge(['status' => Pertanyaan::DISETUJUI]);
         }
 
         $validated = $request->validate([
@@ -97,11 +105,12 @@ class AdminController extends Controller
 
         $validated['fakultas'] = $validated['fakultas'] ?? 'umum';
 
-        // Cek kemiripan pertanyaan di server-side (mencegah duplikat bypass)
-        $kemiripan = $this->temukanPertanyaanMirip($validated['judul_pertanyaan']);
+        // Cek kemiripan pertanyaan di server-side (hanya unit sendiri & umum)
+        $kemiripan = $this->temukanPertanyaanMirip($validated['judul_pertanyaan'], null, 70.0, $validated['fakultas']);
         if ($kemiripan) {
+            $namaFak = \App\Helpers\FakultasHelper::getNamaByKode($kemiripan['fakultas'] ?? 'umum', true);
             return back()->withInput()->withErrors([
-                'judul_pertanyaan' => "Pertanyaan tidak dapat disimpan karena terdeteksi serupa ({$kemiripan['kemiripan']}%) dengan pertanyaan yang sudah ada: \"{$kemiripan['judul_pertanyaan']}\". Silakan ubah teks pertanyaan agar tidak duplikat."
+                'judul_pertanyaan' => "Pertanyaan tidak dapat disimpan karena terdeteksi serupa ({$kemiripan['kemiripan']}%) dengan pertanyaan yang sudah ada pada Unit {$namaFak}: \"{$kemiripan['judul_pertanyaan']}\". Silakan ubah teks pertanyaan agar tidak duplikat."
             ]);
         }
 
@@ -167,11 +176,12 @@ class AdminController extends Controller
 
         $validated['fakultas'] = $validated['fakultas'] ?? 'umum';
 
-        // Cek kemiripan pertanyaan di server-side (mencegah bypass), kecualikan pertanyaan saat ini
-        $kemiripan = $this->temukanPertanyaanMirip($validated['judul_pertanyaan'], $pertanyaan->id);
+        // Cek kemiripan pertanyaan di server-side (hanya unit terkait & umum)
+        $kemiripan = $this->temukanPertanyaanMirip($validated['judul_pertanyaan'], $pertanyaan->id, 70.0, $validated['fakultas']);
         if ($kemiripan) {
+            $namaFak = \App\Helpers\FakultasHelper::getNamaByKode($kemiripan['fakultas'] ?? 'umum', true);
             return back()->withInput()->withErrors([
-                'judul_pertanyaan' => "Pertanyaan tidak dapat disimpan karena terdeteksi serupa ({$kemiripan['kemiripan']}%) dengan pertanyaan yang sudah ada: \"{$kemiripan['judul_pertanyaan']}\". Silakan ubah teks pertanyaan agar tidak duplikat."
+                'judul_pertanyaan' => "Pertanyaan tidak dapat disimpan karena terdeteksi serupa ({$kemiripan['kemiripan']}%) dengan pertanyaan yang sudah ada pada Unit {$namaFak}: \"{$kemiripan['judul_pertanyaan']}\". Silakan ubah teks pertanyaan agar tidak duplikat."
             ]);
         }
 
@@ -239,9 +249,17 @@ class AdminController extends Controller
             return response()->json(['matches' => []]);
         }
 
-        // Ambil semua pertanyaan yang ada di database
+        $targetUnit = $request->input('fakultas', 'umum');
+
+        // Ambil pertanyaan dari database hanya milik unit target dan unit Umum
         $query = Pertanyaan::with(['kategori', 'user'])
-            ->select('id', 'judul_pertanyaan', 'isi_jawaban', 'kategori_id', 'user_id', 'status');
+            ->select('id', 'judul_pertanyaan', 'isi_jawaban', 'kategori_id', 'user_id', 'status', 'fakultas')
+            ->where(function($q) use ($targetUnit) {
+                $q->where('fakultas', $targetUnit);
+                if ($targetUnit !== 'umum') {
+                    $q->orWhere('fakultas', 'umum')->orWhereNull('fakultas');
+                }
+            });
 
         // Jika dalam mode edit, abaikan pertanyaan itu sendiri
         if ($request->filled('ignore_id')) {
@@ -295,6 +313,8 @@ class AdminController extends Controller
                     'judul_pertanyaan' => $item->judul_pertanyaan,
                     'isi_jawaban' => \Illuminate\Support\Str::limit(strip_tags($item->isi_jawaban), 160),
                     'kategori' => $item->kategori->nama_kategori ?? 'Umum',
+                    'fakultas' => $item->fakultas ?? 'umum',
+                    'nama_fakultas' => $item->nama_fakultas,
                     'pembuat' => $item->user->name ?? 'Staff Data Entry',
                     'status' => $item->status,
                     'status_label' => $statusLabel,
@@ -320,18 +340,27 @@ class AdminController extends Controller
 
     /**
      * Mencari pertanyaan yang paling mirip di database jika melewati ambang batas kemiripan (threshold 70%).
+     * Hanya memeriksa pertanyaan di unit sendiri dan unit Umum.
      */
-    protected function temukanPertanyaanMirip(string $judul, ?int $ignoreId = null, float $threshold = 70.0): ?array
+    protected function temukanPertanyaanMirip(string $judul, ?int $ignoreId = null, float $threshold = 70.0, string $targetUnit = 'umum'): ?array
     {
         $cleanInput = $this->normalisasiTeks($judul);
         if (mb_strlen($cleanInput, 'UTF-8') < 5) {
             return null;
         }
 
-        $query = Pertanyaan::select('id', 'judul_pertanyaan');
+        $query = Pertanyaan::select('id', 'judul_pertanyaan', 'fakultas');
         if ($ignoreId) {
             $query->where('id', '!=', $ignoreId);
         }
+
+        // Hanya bandingkan dengan unit target dan unit umum
+        $query->where(function($q) use ($targetUnit) {
+            $q->where('fakultas', $targetUnit);
+            if ($targetUnit !== 'umum') {
+                $q->orWhere('fakultas', 'umum')->orWhereNull('fakultas');
+            }
+        });
 
         $pertanyaans = $query->get();
         $topMatch = null;
@@ -365,6 +394,7 @@ class AdminController extends Controller
                 $topMatch = [
                     'id' => $item->id,
                     'judul_pertanyaan' => $item->judul_pertanyaan,
+                    'fakultas' => $item->fakultas ?? 'umum',
                     'kemiripan' => (int) round($score),
                 ];
             }
@@ -417,7 +447,8 @@ class AdminController extends Controller
     // Menampilkan form tambah pengguna
     public function create()
     {
-        return view('superadmin.users.create');
+        $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
+        return view('superadmin.users.create', compact('daftarFakultas'));
     }
 
     // Menyimpan pengguna baru
@@ -428,13 +459,22 @@ class AdminController extends Controller
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:8|confirmed',
             'role' => 'required|in:data_entry,validator,super_admin',
+            'unit' => 'nullable|string|in:umum,11,12,13,14,15,16,17,18,19',
         ]);
+
+        // Super Admin selalu unit 'umum'
+        if ($validated['role'] === 'super_admin') {
+            $validated['unit'] = 'umum';
+        } else {
+            $validated['unit'] = $validated['unit'] ?? 'umum';
+        }
 
         User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
             'role' => $validated['role'],
+            'unit' => $validated['unit'],
         ]);
 
         return redirect()->route('superadmin.index')
@@ -445,8 +485,9 @@ class AdminController extends Controller
     public function edit($id)
     {
         $user = User::findOrFail($id);
+        $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
 
-        return view('superadmin.users.edit', compact('user'));
+        return view('superadmin.users.edit', compact('user', 'daftarFakultas'));
     }
 
     // Memperbarui pengguna
@@ -459,12 +500,20 @@ class AdminController extends Controller
             'email' => 'required|email|unique:users,email,' . $id,
             'password' => 'nullable|string|min:8|confirmed',
             'role' => 'required|in:data_entry,validator,super_admin',
+            'unit' => 'nullable|string|in:umum,11,12,13,14,15,16,17,18,19',
             'status' => 'required|in:aktif,nonaktif',
         ]);
+
+        if ($validated['role'] === 'super_admin') {
+            $validated['unit'] = 'umum';
+        } else {
+            $validated['unit'] = $validated['unit'] ?? 'umum';
+        }
 
         $user->name = $validated['name'];
         $user->email = $validated['email'];
         $user->role = $validated['role'];
+        $user->unit = $validated['unit'];
         $user->status = $validated['status'];
 
         if (!empty($validated['password'])) {

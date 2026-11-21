@@ -203,10 +203,10 @@
                                 </span>
                                 <div class="space-y-1">
                                     <p class="font-extrabold text-rose-900 text-sm" id="kemiripan-title">
-                                        ⚠️ Pertanyaan Serupa Terdeteksi!
+                                        ⛔ Pertanyaan Serupa Terdeteksi (Penyimpanan Diblokir)!
                                     </p>
                                     <p class="text-xs text-rose-800 leading-relaxed font-medium" id="kemiripan-desc">
-                                        Sistem mendeteksi pertanyaan ini memiliki kemiripan dengan data lain yang sudah ada di database. Anda tetap dapat menyimpan draft atau mengirimkannya untuk divalidasi.
+                                        Sistem mendeteksi pertanyaan ini serupa dengan data lain yang sudah ada di unit Anda atau unit Umum. Penyimpanan diblokir untuk mencegah data ganda. Silakan ubah rumusan pertanyaan Anda.
                                     </p>
                                 </div>
                             </div>
@@ -217,7 +217,7 @@
                             </div>
 
                             <div class="mt-3 pt-2.5 border-t border-rose-200 text-[11px] text-rose-700 font-medium">
-                                💡 <em>Silakan periksa pertanyaan serupa di atas sebelum melanjutkan, atau sesuaikan rumusan pertanyaan Anda jika diperlukan.</em>
+                                🛑 <em>Penyimpanan tidak dapat dilanjutkan hingga pertanyaan diubah dan tidak lagi serupa dengan data di atas.</em>
                             </div>
                         </div>
                     </div>
@@ -243,26 +243,22 @@
                         </select>
                     </div>
 
-                    <!-- Target Sasaran Informasi (Fakultas) -->
+                    <!-- Target Sasaran Informasi (Fakultas Otomatis) -->
                     <div>
-                        <label for="fakultas" class="block text-xs font-bold text-gray-800 mb-1">
-                            Target Sasaran Fakultas <span class="text-rose-500">*</span>
+                        <label class="block text-xs font-bold text-gray-800 mb-1">
+                            Unit Pengelola Pertanyaan
                         </label>
-                        <select id="fakultas" 
-                                name="fakultas" 
-                                required
-                                class="w-full px-4 py-3 bg-white rounded-2xl border border-gray-200 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] transition shadow-sm">
-                            <option value="umum" {{ old('fakultas', $pertanyaan->fakultas ?? 'umum') == 'umum' ? 'selected' : '' }}>
-                                Umum (Semua Fakultas)
-                            </option>
-                            @foreach($daftarFakultas as $kodeFak => $namaFak)
-                                <option value="{{ $kodeFak }}" {{ old('fakultas', $pertanyaan->fakultas) == $kodeFak ? 'selected' : '' }}>
-                                    {{ $namaFak }} (Kode: {{ $kodeFak }})
-                                </option>
-                            @endforeach
-                        </select>
+                        <div class="flex items-center gap-2 px-4 py-3 bg-gray-50 rounded-2xl border border-gray-200 text-xs sm:text-sm font-bold text-gray-800">
+                            <span class="text-base">
+                                {{ ($userUnit ?? session('user.unit', 'umum')) === 'umum' ? '🏛️' : '🎓' }}
+                            </span>
+                            <span>{{ $namaUserUnit ?? \App\Helpers\FakultasHelper::getNamaByKode($pertanyaan->fakultas ?? session('user.unit', 'umum'), true) }}</span>
+                            <span class="text-[10px] ml-auto px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                                Terkunci Sesuai Unit
+                            </span>
+                        </div>
                         <p class="text-[11px] text-gray-400 mt-1">
-                            Pilih "Umum" untuk kebijakan universitas, atau pilih fakultas tertentu.
+                            Pertanyaan ini terikat pada unit pengelola akun Anda.
                         </p>
                     </div>
                 </div>
@@ -390,6 +386,11 @@
 <script>
     // Penanganan tombol Simpan Draf vs Kirim untuk Validasi
     function submitDenganStatus(statusBaru) {
+        if (adaKemiripanTerdeteksi) {
+            alert('Pertanyaan tidak dapat disimpan karena terdeteksi serupa dengan pertanyaan yang sudah ada pada unit Anda atau unit Umum. Silakan ubah rumusan pertanyaan agar tidak duplikat.');
+            document.getElementById('judul_pertanyaan').focus();
+            return;
+        }
         if (statusBaru === 'draft') statusBaru = 0;
         if (statusBaru === 'menunggu_validasi') statusBaru = 1;
         document.getElementById('input-status').value = statusBaru;
@@ -552,6 +553,9 @@
                         </span>
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusWarna}">
                             ${item.status_label}
+                        </span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-700">
+                            Unit: ${item.nama_fakultas || 'Umum'}
                         </span>
                     </div>
                     <span class="text-[10px] text-gray-400">

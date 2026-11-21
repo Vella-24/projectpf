@@ -103,7 +103,13 @@ Route::get('/mahasiswa/search', [PertanyaanController::class, 'indexMahasiswa'])
 Route::get('/api/suggest-faq', [PertanyaanController::class, 'suggestFaq'])
     ->name('mahasiswa.suggest');
 
-// Mahasiswa mengajukan pertanyaan lanjutan
+// Mahasiswa mengajukan pertanyaan baru jika jawaban belum ditemukan
+Route::get('/ajukan-pertanyaan', [PertanyaanLanjutanController::class, 'formAjukan'])
+    ->name('mahasiswa.ajukan');
+Route::post('/ajukan-pertanyaan', [PertanyaanLanjutanController::class, 'kirimAjukan'])
+    ->name('mahasiswa.ajukan.store');
+
+// Mahasiswa mengajukan pertanyaan lanjutan pada FAQ tertentu
 Route::get(
     '/mahasiswa/pertanyaan-lanjutan/{id}',
     [PertanyaanLanjutanController::class, 'create']

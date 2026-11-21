@@ -92,6 +92,7 @@
                     <tr class="bg-gray-50/70 border-b border-gray-100 text-[11px] font-bold uppercase tracking-wider text-gray-400">
                         <th class="py-3 px-4 rounded-l-xl">NAMA</th>
                         <th class="py-3 px-4">ROLE</th>
+                        <th class="py-3 px-4">UNIT</th>
                         <th class="py-3 px-4">STATUS</th>
                         <th class="py-3 px-4 text-right rounded-r-xl">AKSI</th>
                     </tr>
@@ -113,6 +114,19 @@
                         <!-- Role Pengguna -->
                         <td class="py-3.5 px-4 text-sm text-gray-600 font-medium">
                             {{ ucwords(str_replace('_', ' ', $user->role)) }}
+                        </td>
+
+                        <!-- Unit Penempatan -->
+                        <td class="py-3.5 px-4">
+                            @if(!$user->unit || $user->unit === 'umum')
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-100">
+                                    🏛️ Umum
+                                </span>
+                            @else
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-[#741228] border border-rose-100">
+                                    🎓 {{ \App\Helpers\FakultasHelper::getNamaByKode($user->unit, true) }}
+                                </span>
+                            @endif
                         </td>
 
                         <!-- Status Pengguna -->
@@ -162,7 +176,7 @@
                     </tr>
                     @empty
                     <tr id="emptyTableRow">
-                        <td colspan="3" class="py-8 text-center text-gray-400 text-sm">
+                        <td colspan="5" class="py-8 text-center text-gray-400 text-sm">
                             Belum ada data pengguna.
                         </td>
                     </tr>
@@ -170,7 +184,7 @@
 
                     <!-- Baris jika filter/search tidak menemukan hasil -->
                     <tr id="noResultsRow" class="hidden">
-                        <td colspan="3" class="py-8 text-center text-gray-400 text-sm">
+                        <td colspan="5" class="py-8 text-center text-gray-400 text-sm">
                             Tidak ada data pengguna yang sesuai dengan pencarian atau filter.
                         </td>
                     </tr>

@@ -224,11 +224,12 @@ class Pertanyaan extends Model
 
     /**
      * Memeriksa apakah pertanyaan terkunci dari hapus oleh Data Entry.
-     * Pertanyaan yang sudah disetujui/tayang tidak boleh dihapus.
+     * Pertanyaan yang sedang menunggu validasi atau sudah disetujui/tayang tidak boleh dihapus.
      */
     public function isLockedDeleteForDataEntry(): bool
     {
-        return (int) $this->status === self::DISETUJUI;
+        $st = (int) $this->status;
+        return $st === self::DISETUJUI || $st === self::MENUNGGU_VALIDASI;
     }
 
     public function getIsPerluPembaruanAttribute(): bool

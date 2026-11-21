@@ -28,7 +28,9 @@ class AppServiceProvider extends ServiceProvider
 
                 $notifikasis = Notifikasi::where(function ($q) use ($userId, $userRole) {
                     $q->where('user_id', $userId)
-                      ->orWhere('role', $userRole);
+                      ->orWhere(function ($q2) use ($userRole) {
+                          $q2->whereNull('user_id')->where('role', $userRole);
+                      });
                 })
                 ->latest()
                 ->take(10)
@@ -36,7 +38,9 @@ class AppServiceProvider extends ServiceProvider
 
                 $unreadCount = Notifikasi::where(function ($q) use ($userId, $userRole) {
                     $q->where('user_id', $userId)
-                      ->orWhere('role', $userRole);
+                      ->orWhere(function ($q2) use ($userRole) {
+                          $q2->whereNull('user_id')->where('role', $userRole);
+                      });
                 })
                 ->where('dibaca', false)
                 ->count();

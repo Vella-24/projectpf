@@ -12,14 +12,20 @@ use Illuminate\Support\Facades\DB;
 class PertanyaanLanjutanController extends Controller
 {
     // Menampilkan halaman pertanyaan lanjutan
-    public function create($id)
+    public function create($id, Request $request)
     {
-        $pertanyaan = Pertanyaan::where('status', Pertanyaan::DISETUJUI)
+        $pertanyaan = Pertanyaan::with(['kategori', 'user'])->where('status', Pertanyaan::DISETUJUI)
             ->findOrFail($id);
+
+        $nrp = trim((string) $request->get('nrp', ''));
+        $fakultasMahasiswa = \App\Helpers\FakultasHelper::getKodeFromNrp($nrp);
+        $namaFakultasMahasiswa = $fakultasMahasiswa ? \App\Helpers\FakultasHelper::getNamaByKode($fakultasMahasiswa) : null;
+        $isUmum = empty($pertanyaan->fakultas) || $pertanyaan->fakultas === 'umum';
+        $isMatch = $isUmum || ($fakultasMahasiswa === $pertanyaan->fakultas);
 
         return view(
             'mahasiswa.pertanyaan-lanjutan',
-            compact('pertanyaan')
+            compact('pertanyaan', 'nrp', 'fakultasMahasiswa', 'namaFakultasMahasiswa', 'isUmum', 'isMatch')
         );
     }
 
@@ -28,24 +34,122 @@ class PertanyaanLanjutanController extends Controller
     {
         $validated = $request->validate([
             'pertanyaan_id' => 'required|exists:pertanyaans,id',
+            'nrp' => 'required|digits:9',
+            'nama_mahasiswa' => 'nullable|string|max:150',
             'email_mahasiswa' => 'required|email|max:150',
             'isi_pertanyaan' => 'required|string|max:2000',
+        ], [
+            'nrp.required' => 'NRP wajib diisi.',
+            'nrp.digits' => 'NRP harus berupa 9 digit angka.',
+            'email_mahasiswa.required' => 'Email aktif mahasiswa wajib diisi.',
+            'email_mahasiswa.email' => 'Format email tidak valid.',
+            'isi_pertanyaan.required' => 'Tuliskan pertanyaan lanjutan yang ingin kamu tanyakan.',
         ]);
 
         // Pastikan FAQ masih disetujui
         $faq = Pertanyaan::where('status', Pertanyaan::DISETUJUI)
             ->findOrFail($validated['pertanyaan_id']);
 
+        $mhsFakultas = \App\Helpers\FakultasHelper::getKodeFromNrp($validated['nrp']);
+        if (!$mhsFakultas) {
+            return back()->withInput()->withErrors(['nrp' => 'NRP tidak valid. 2 digit awal NRP harus sesuai kode fakultas di UBAYA (11-19).']);
+        }
+
+        $isUmum = empty($faq->fakultas) || $faq->fakultas === 'umum';
+
+        // Validasi kecocokan fakultas: jika FAQ khusus fakultas tertentu dan NRP mahasiswa berbeda
+        if (!$isUmum && $mhsFakultas !== $faq->fakultas) {
+            $namaFakFaq = \App\Helpers\FakultasHelper::getNamaByKode($faq->fakultas, true);
+            $namaFakMhs = \App\Helpers\FakultasHelper::getNamaByKode($mhsFakultas, true);
+
+            return back()->withInput()->with('mismatch', [
+                'faq_fakultas' => $faq->fakultas,
+                'nama_faq_fakultas' => $namaFakFaq,
+                'mhs_fakultas' => $mhsFakultas,
+                'nama_mhs_fakultas' => $namaFakMhs,
+                'isi_pertanyaan' => $validated['isi_pertanyaan'],
+                'nrp' => $validated['nrp'],
+            ])->withErrors([
+                'nrp' => "Pertanyaan ini memuat aturan khusus {$namaFakFaq}. Karena kamu terdaftar di {$namaFakMhs}, silakan gunakan tombol pengalihan di bawah untuk mengajukan pertanyaan baru ke fakultasmu."
+            ]);
+        }
+
+        $targetUnit = $isUmum ? 'umum' : $faq->fakultas;
+        $namaTargetUnit = \App\Helpers\FakultasHelper::getNamaByKode($targetUnit, true);
+
         PertanyaanLanjutan::create([
             'pertanyaan_id' => $faq->id,
+            'nama_mahasiswa' => $validated['nama_mahasiswa'] ?? null,
+            'nrp' => $validated['nrp'],
+            'fakultas' => $targetUnit,
             'email_mahasiswa' => $validated['email_mahasiswa'],
             'isi_pertanyaan' => $validated['isi_pertanyaan'],
             'status' => PertanyaanLanjutan::BARU,
         ]);
 
         return redirect()
-            ->route('mahasiswa.index')
-            ->with('sukses', 'Pertanyaan lanjutan berhasil dikirim!');
+            ->route('mahasiswa.index', ['nrp' => $validated['nrp']])
+            ->with('sukses', "Pertanyaan lanjutan berhasil dikirim ke Unit {$namaTargetUnit}! Mode personalisasi fakultasmu telah aktif.");
+    }
+
+    // Menampilkan halaman pengajuan pertanyaan baru (karena belum menemukan jawaban)
+    public function formAjukan(Request $request)
+    {
+        $nrp = trim((string) $request->get('nrp', ''));
+        $fakultasMahasiswa = \App\Helpers\FakultasHelper::getKodeFromNrp($nrp);
+        $namaFakultasMahasiswa = $fakultasMahasiswa ? \App\Helpers\FakultasHelper::getNamaByKode($fakultasMahasiswa) : null;
+        $kategoris = \App\Models\Kategori::orderBy('nama_kategori')->get();
+        $prefilledPertanyaan = $request->get('pertanyaan', '');
+        $tujuanDefault = $request->get('tujuan', 'fakultas');
+
+        return view('mahasiswa.ajukan', compact(
+            'nrp',
+            'fakultasMahasiswa',
+            'namaFakultasMahasiswa',
+            'kategoris',
+            'prefilledPertanyaan',
+            'tujuanDefault'
+        ));
+    }
+
+    // Menyimpan pengajuan pertanyaan baru dari mahasiswa
+    public function kirimAjukan(Request $request)
+    {
+        $validated = $request->validate([
+            'nrp' => 'required|digits:9',
+            'nama_mahasiswa' => 'nullable|string|max:150',
+            'email_mahasiswa' => 'required|email|max:150',
+            'tujuan_unit' => 'required|in:fakultas,umum',
+            'isi_pertanyaan' => 'required|string|max:2000',
+        ], [
+            'nrp.required' => 'NRP wajib diisi.',
+            'nrp.digits' => 'NRP harus berupa 9 digit angka.',
+            'email_mahasiswa.required' => 'Email aktif wajib diisi untuk konfirmasi respon.',
+            'email_mahasiswa.email' => 'Format email tidak valid.',
+            'tujuan_unit.required' => 'Pilih unit tujuan pengajuan pertanyaan.',
+            'isi_pertanyaan.required' => 'Tuliskan pertanyaan yang ingin kamu ajukan.',
+        ]);
+
+        $kodeFakultas = \App\Helpers\FakultasHelper::getKodeFromNrp($validated['nrp']);
+        if (!$kodeFakultas) {
+            return back()->withInput()->withErrors(['nrp' => 'NRP tidak valid. 2 digit awal NRP harus sesuai kode fakultas di UBAYA (11-19).']);
+        }
+
+        $targetUnit = $validated['tujuan_unit'] === 'umum' ? 'umum' : $kodeFakultas;
+        $namaTargetUnit = \App\Helpers\FakultasHelper::getNamaByKode($targetUnit, true);
+
+        PertanyaanLanjutan::create([
+            'pertanyaan_id' => null,
+            'nama_mahasiswa' => $validated['nama_mahasiswa'] ?? null,
+            'nrp' => $validated['nrp'],
+            'email_mahasiswa' => $validated['email_mahasiswa'],
+            'fakultas' => $targetUnit,
+            'isi_pertanyaan' => $validated['isi_pertanyaan'],
+            'status' => PertanyaanLanjutan::BARU,
+        ]);
+
+        return redirect()->route('mahasiswa.index', ['nrp' => $validated['nrp']])
+            ->with('sukses', "Pertanyaanmu berhasil diajukan ke Unit {$namaTargetUnit}! Tim Data Entry akan segera meninjau dan merumuskan jawaban FAQ resmi.");
     }
 
     // Menampilkan semua antrean pertanyaan mahasiswa
@@ -56,11 +160,15 @@ class PertanyaanLanjutanController extends Controller
             abort(403);
         }
 
+        $userUnit = session('user.unit', 'umum');
+        $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
+
         $query = PertanyaanLanjutan::with([
             'pertanyaan',
             'dataEntry',
             'faqBaru'
         ])
+        ->where('fakultas', $userUnit)
         ->latest();
 
         // Filter berdasarkan status jika dipilih
@@ -83,17 +191,14 @@ class PertanyaanLanjutanController extends Controller
             });
         }
 
-        // Daftar seluruh pertanyaan lanjutan
+        // Daftar seluruh pertanyaan lanjutan di unit ini
         $pertanyaans = $query->paginate(10)->withQueryString();
 
-        // Statistik seluruh pertanyaan mahasiswa
-        $totalPertanyaan = PertanyaanLanjutan::count();
-
-        $totalBaru = PertanyaanLanjutan::where('status', PertanyaanLanjutan::BARU)->count();
-
-        $totalDiproses = PertanyaanLanjutan::where('status', PertanyaanLanjutan::SEDANG_DITANGANI)->count();
-
-        $totalDijawab = PertanyaanLanjutan::where('status', PertanyaanLanjutan::DIJAWAB)->count();
+        // Statistik pertanyaan mahasiswa unit ini
+        $totalPertanyaan = PertanyaanLanjutan::where('fakultas', $userUnit)->count();
+        $totalBaru = PertanyaanLanjutan::where('fakultas', $userUnit)->where('status', PertanyaanLanjutan::BARU)->count();
+        $totalDiproses = PertanyaanLanjutan::where('fakultas', $userUnit)->where('status', PertanyaanLanjutan::SEDANG_DITANGANI)->count();
+        $totalDijawab = PertanyaanLanjutan::where('fakultas', $userUnit)->where('status', PertanyaanLanjutan::DIJAWAB)->count();
 
         return view(
             'pertanyaan-lanjutan.index',
@@ -102,7 +207,9 @@ class PertanyaanLanjutanController extends Controller
                 'totalPertanyaan',
                 'totalBaru',
                 'totalDiproses',
-                'totalDijawab'
+                'totalDijawab',
+                'userUnit',
+                'namaUserUnit'
             )
         );
     }
@@ -111,15 +218,17 @@ class PertanyaanLanjutanController extends Controller
     public function ambil($id)
     {
         $userId = session('user.id');
+        $userUnit = session('user.unit', 'umum');
 
         // Pastikan akun yang mengambil adalah Data Entry
         if (session('user.role') !== 'data_entry') {
             abort(403);
         }
 
-        $berhasil = DB::transaction(function () use ($id, $userId) {
+        $berhasil = DB::transaction(function () use ($id, $userId, $userUnit) {
 
             $pertanyaan = PertanyaanLanjutan::where('id', $id)
+                ->where('fakultas', $userUnit)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -144,7 +253,7 @@ class PertanyaanLanjutanController extends Controller
             );
         }
 
-            return redirect()
+        return redirect()
             ->route('pertanyaanLanjutan.jawab', $id)
             ->with('sukses', 'Pertanyaan berhasil diambil. Silakan tulis jawaban.');
     }
@@ -156,12 +265,15 @@ class PertanyaanLanjutanController extends Controller
             abort(403);
         }
 
-        // Hanya Data Entry pemilik tugas yang bisa membuka
+        $userUnit = session('user.unit', 'umum');
+
+        // Hanya Data Entry pemilik tugas di unitnya yang bisa membuka
         $tugas = PertanyaanLanjutan::with([
             'pertanyaan.kategori',
             'faqBaru.tags'
         ])
         ->where('data_entry_id', session('user.id'))
+        ->where('fakultas', $userUnit)
         ->findOrFail($id);
 
         // Tugas harus masih bisa dikerjakan
@@ -186,10 +298,11 @@ class PertanyaanLanjutanController extends Controller
         }
 
         $tags = Tag::orderBy('nama_tag')->get();
+        $kategoris = \App\Models\Kategori::orderBy('nama_kategori')->get();
 
         return view(
             'pertanyaan-lanjutan.jawab',
-            compact('tugas', 'tags')
+            compact('tugas', 'tags', 'kategoris')
         );
     }
 
@@ -200,10 +313,13 @@ class PertanyaanLanjutanController extends Controller
             abort(403);
         }
 
+        $userUnit = session('user.unit', 'umum');
+
         $validated = $request->validate([
             'judul_pertanyaan' => 'required|string|max:1000',
             'isi_jawaban' => 'required|string',
             'aksi' => 'required|in:draft,kirim',
+            'kategori_id' => 'nullable|exists:kategoris,id',
             'tags' => 'nullable|array',
             'tags.*' => 'required|string|max:100',
         ]);
@@ -217,11 +333,13 @@ class PertanyaanLanjutanController extends Controller
         DB::transaction(function () use (
             $id,
             $userId,
+            $userUnit,
             $validated,
             $statusBaru
         ) {
             // Kunci tugas supaya tidak diproses bersamaan
             $tugas = PertanyaanLanjutan::where('id', $id)
+                ->where('fakultas', $userUnit)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -233,9 +351,8 @@ class PertanyaanLanjutanController extends Controller
                 abort(403, 'Kamu tidak boleh mengubah tugas ini.');
             }
 
-            $faqAsal = Pertanyaan::findOrFail(
-                $tugas->pertanyaan_id
-            );
+            $faqAsal = $tugas->pertanyaan_id ? Pertanyaan::find($tugas->pertanyaan_id) : null;
+            $kategoriId = $faqAsal ? $faqAsal->kategori_id : ($validated['kategori_id'] ?? \App\Models\Kategori::first()->id ?? 1);
 
             $faqBaru = $tugas->faq_baru_id
                 ? Pertanyaan::findOrFail($tugas->faq_baru_id)
@@ -257,7 +374,8 @@ class PertanyaanLanjutanController extends Controller
 
                 // Perbarui jawaban yang sudah pernah disimpan
                 $faqBaru->update([
-                    'kategori_id' => $faqAsal->kategori_id,
+                    'kategori_id' => $kategoriId,
+                    'fakultas' => $userUnit,
                     'judul_pertanyaan' => $validated['judul_pertanyaan'],
                     'isi_jawaban' => $validated['isi_jawaban'],
                     'status' => $statusBaru,
@@ -277,8 +395,9 @@ class PertanyaanLanjutanController extends Controller
 
                 // Buat FAQ baru dari pertanyaan mahasiswa
                 $faqBaru = Pertanyaan::create([
-                    'kategori_id' => $faqAsal->kategori_id,
+                    'kategori_id' => $kategoriId,
                     'user_id' => $userId,
+                    'fakultas' => $userUnit,
                     'judul_pertanyaan' => $validated['judul_pertanyaan'],
                     'isi_jawaban' => $validated['isi_jawaban'],
                     'status' => $statusBaru,
@@ -333,7 +452,10 @@ class PertanyaanLanjutanController extends Controller
             abort(403);
         }
 
+        $userUnit = session('user.unit', 'umum');
+
         $tugas = PertanyaanLanjutan::where('data_entry_id', session('user.id'))
+            ->where('fakultas', $userUnit)
             ->where('status', PertanyaanLanjutan::SEDANG_DITANGANI)
             ->findOrFail($id);
 
@@ -343,5 +465,4 @@ class PertanyaanLanjutanController extends Controller
             ->route('pertanyaanLanjutan.index')
             ->with('sukses', 'Pertanyaan berhasil ditutup. Jawaban FAQ asal dianggap sudah mencukupi.');
     }
-
 }

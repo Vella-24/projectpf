@@ -187,10 +187,12 @@
                                 <input 
                                     type="text" 
                                     id="quick-nrp-input" 
+                                    minlength="9"
                                     maxlength="9" 
-                                    placeholder="Ketik NRP..." 
+                                    pattern="\d{9}"
+                                    placeholder="Ketik 9 digit NRP..." 
                                     value=""
-                                    class="w-full sm:w-28 px-2.5 py-1 text-xs rounded-xl bg-white text-gray-900 placeholder-gray-400 font-bold focus:outline-none focus:ring-2 focus:ring-amber-300"
+                                    class="w-full sm:w-36 px-2.5 py-1 text-xs rounded-xl bg-white text-gray-900 placeholder-gray-400 font-bold focus:outline-none focus:ring-2 focus:ring-amber-300"
                                 >
                                 <button type="submit" class="px-3 py-1 rounded-xl bg-[#7C1224] hover:bg-[#5C0A19] text-white font-bold text-xs transition active:scale-95 shadow-xs whitespace-nowrap">
                                     Terapkan
@@ -478,7 +480,7 @@
                                                 </svg>
                                                 <span>Ya</span>
                                             </button>
-                                            <a href="{{ route('mahasiswa.pertanyaanLanjutan.create', $item->id) }}"
+                                            <a href="{{ route('mahasiswa.pertanyaanLanjutan.create', array_merge(['id' => $item->id], $nrp ? ['nrp' => $nrp] : [])) }}"
                                             class="feedback-btn-no px-2.5 py-0.5 rounded-full border border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-white text-[11px] font-semibold transition shadow-2xs">
                                                 Tidak
                                             </a>
@@ -540,7 +542,7 @@
                         </p>
 
                         <a 
-                            href="{{ route('pertanyaan.create') }}" 
+                            href="{{ route('mahasiswa.ajukan', ['nrp' => $nrp]) }}" 
                             class="w-full mt-6 py-3 px-4 rounded-xl border border-gray-200 hover:border-[#7C1224] hover:text-[#7C1224] text-sm font-bold text-gray-800 bg-white transition shadow-xs inline-flex items-center justify-center gap-2 active:scale-98">
                             <span>Ajukan pertanyaan</span>
                         </a>
@@ -601,7 +603,9 @@
                         type="text" 
                         id="inputNrp" 
                         placeholder="Ketik 9 digit NRP..." 
+                        minlength="9"
                         maxlength="9" 
+                        pattern="\d{9}"
                         required 
                         value="{{ $nrp }}"
                         oninput="previewFakultasFromInput(this.value)"
@@ -737,7 +741,11 @@
             const clean = val.replace(/\D/g, '');
             const fac = getFacultyNameFromNrp(clean);
             if (fac) {
-                previewEl.innerHTML = `🎓 Terdeteksi: <strong class="text-emerald-700 font-bold">${fac}</strong>`;
+                if (clean.length === 9) {
+                    previewEl.innerHTML = `🎓 Terdeteksi: <strong class="text-emerald-700 font-bold">${fac}</strong>`;
+                } else {
+                    previewEl.innerHTML = `🎓 Terdeteksi: <strong class="text-emerald-700 font-bold">${fac}</strong> <span class="text-amber-600 font-medium">(${clean.length}/9 digit)</span>`;
+                }
             } else if (clean.length >= 2) {
                 previewEl.innerHTML = `<span class="text-rose-600 font-semibold">⚠️ Awalan "${clean.substring(0, 2)}" tidak terdaftar sebagai kode fakultas</span>`;
             } else {
@@ -749,8 +757,8 @@
             event.preventDefault();
             const input = document.getElementById('quick-nrp-input');
             const val = input ? input.value.trim().replace(/\D/g, '') : '';
-            if (val.length < 2) {
-                showNotification('Mohon masukkan minimal 2 digit awal NRP');
+            if (val.length < 9) {
+                showNotification('NRP harus terdiri dari 9 digit angka (contoh: 160421001)');
                 return;
             }
             const fac = getFacultyNameFromNrp(val);
@@ -785,8 +793,8 @@
             event.preventDefault();
             const input = document.getElementById('inputNrp');
             const val = input ? input.value.trim().replace(/\D/g, '') : '';
-            if (val.length < 2) {
-                showNotification('Mohon masukkan minimal 2 digit awal NRP');
+            if (val.length < 9) {
+                showNotification('NRP harus terdiri dari 9 digit angka (contoh: 160421001)');
                 return;
             }
             const fac = getFacultyNameFromNrp(val);
@@ -821,6 +829,18 @@
             }
             // Sengaja TIDAK mengisi quick-nrp-input dari localStorage
             // agar input selalu kosong saat halaman baru dimuat tanpa NRP di URL
+
+            // Sinkronisasi link pertanyaan lanjutan dan ajukan pertanyaan dengan NRP tersimpan
+            const storedNrp = localStorage.getItem('askubaya_nrp');
+            if (storedNrp && storedNrp.length === 9) {
+                document.querySelectorAll('.feedback-btn-no').forEach(btn => {
+                    if (btn.href && !btn.href.includes('nrp=')) {
+                        const url = new URL(btn.href, window.location.origin);
+                        url.searchParams.set('nrp', storedNrp);
+                        btn.href = url.toString();
+                    }
+                });
+            }
         }
 
         // Staff Portal Modal

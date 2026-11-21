@@ -72,11 +72,16 @@
 @endphp
 
 @section('content')
-    <!-- Header Sub-Title (Counter badge 8 perlu ditinjau sudah dihapus) -->
+    <!-- Header Sub-Title -->
     <div class="mb-6">
-        <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Validasi Konten</h2>
+        <div class="flex items-center gap-3 flex-wrap">
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Validasi Konten</h2>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-rose-50 text-[#741228] border border-rose-200 shadow-2xs">
+                {{ ($userUnit ?? session('user.unit', 'umum')) === 'umum' ? '🏛️ Unit Umum (Pusat)' : '🎓 ' . ($namaUserUnit ?? \App\Helpers\FakultasHelper::getNamaByKode(session('user.unit', 'umum'), true)) }}
+            </span>
+        </div>
         <p class="text-sm text-gray-500 mt-1">
-            Tinjau pengajuan aktif dan telusuri seluruh hasil validasi dalam satu tempat.
+            Tinjau pengajuan aktif dan telusuri seluruh hasil validasi khusus unit Anda.
         </p>
     </div>
 

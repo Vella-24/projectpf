@@ -51,11 +51,18 @@ class LoginController extends Controller
         }
 
         if ($user->status !== 'aktif') {
-        return back()->with(
-            'error',
-            'Akun Anda sedang nonaktif. Silakan hubungi Super Admin!'
-        );
-    }
+            return back()->with(
+                'error',
+                'Akun Anda sedang nonaktif. Silakan hubungi Super Admin!'
+            );
+        }
+
+        // Jika user memilih paksa logout sesi lain, hapus session_id lama dulu
+        if ($request->boolean('paksa_login')) {
+            DB::table('users')
+                ->where('id', $user->id)
+                ->update(['session_id' => null]);
+        }
 
         // Periksa dan simpan session agar satu akun hanya bisa login di satu browser    
         $berhasilLogin = DB::transaction(function () use ($request, $user) {
@@ -84,7 +91,8 @@ class LoginController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'role' => $user->role
+                'role' => $user->role,
+                'unit' => $user->unit ?? 'umum',
             ]);
 
             return true;
@@ -92,10 +100,9 @@ class LoginController extends Controller
 
         if (!$berhasilLogin) {
             return back()
-                ->with(
-                    'error',
-                    'Akun ini sudah login di browser lain. Silakan logout terlebih dahulu.'
-                )
+                ->with('error', 'Akun ini terdeteksi sudah login di perangkat lain.')
+                ->with('show_paksa_login', true)
+                ->with('email_terkunci', $request->email)
                 ->withInput($request->only('email'));
         }
 
