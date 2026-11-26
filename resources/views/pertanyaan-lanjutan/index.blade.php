@@ -1,23 +1,47 @@
-@extends('layouts.data-entry')
+@extends(session('user.role') === 'super_admin' ? 'layouts.superadmin' : 'layouts.data-entry')
 
 @section('title', 'ASK UBAYA - Pertanyaan Mahasiswa')
 @section('page_title', 'Pertanyaan Mahasiswa')
 
 @section('content')
 
+@php
+    $routePrefix = session('user.role') === 'super_admin' ? 'superadmin.pertanyaanLanjutan.' : 'pertanyaanLanjutan.';
+@endphp
+
 <div class="space-y-6 pt-2">
 
     <!-- HEADER HALAMAN -->
     <div>
-        <div class="flex items-center gap-3 mb-1">
-            <h2 class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-gray-900 tracking-tight">
-                Pertanyaan Mahasiswa
-            </h2>
-            @if(isset($userUnit) && isset($namaUserUnit))
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border
-                    {{ $userUnit === 'umum' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-rose-50 text-[#741228] border-rose-200' }}">
-                    {{ $userUnit === 'umum' ? '🏛️' : '🎓' }} {{ $namaUserUnit }}
-                </span>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-1">
+            <div class="flex items-center gap-3">
+                <h2 class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-gray-900 tracking-tight">
+                    Pertanyaan Mahasiswa
+                </h2>
+                @if(isset($userUnit) && isset($namaUserUnit))
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border
+                        {{ $userUnit === 'umum' ? 'bg-blue-50 text-blue-700 border-blue-200' : ($userUnit === 'semua' ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-rose-50 text-[#741228] border-rose-200') }}">
+                        {{ $userUnit === 'umum' ? '🏛️' : ($userUnit === 'semua' ? '🌐' : '🎓') }} {{ $namaUserUnit }}
+                    </span>
+                @endif
+            </div>
+
+            @if(session('user.role') === 'super_admin' && isset($daftarFakultas))
+                <form action="{{ route('superadmin.pertanyaanLanjutan.index') }}" method="GET" class="inline-flex items-center gap-2">
+                    @if(request()->filled('status'))
+                        <input type="hidden" name="status" value="{{ request('status') }}">
+                    @endif
+                    <label for="filterFakultas" class="text-xs font-semibold text-gray-500">Filter Fakultas:</label>
+                    <select id="filterFakultas" name="fakultas" onchange="this.form.submit()" class="text-xs font-semibold px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] shadow-2xs cursor-pointer">
+                        <option value="semua" {{ request('fakultas') === 'semua' || !request()->filled('fakultas') ? 'selected' : '' }}>Semua Unit / Fakultas</option>
+                        <option value="umum" {{ request('fakultas') === 'umum' ? 'selected' : '' }}>Universitas / Umum</option>
+                        @foreach($daftarFakultas as $kode => $nama)
+                            @if($kode !== 'umum')
+                                <option value="{{ $kode }}" {{ request('fakultas') == $kode ? 'selected' : '' }}>{{ $nama }}</option>
+                            @endif
+                        @endforeach
+                    </select>
+                </form>
             @endif
         </div>
         <p class="text-xs sm:text-sm text-gray-500 mt-1 font-medium">
@@ -52,7 +76,7 @@
         @php
             $isSemuaAktif = !request()->filled('status');
         @endphp
-        <a href="{{ route('pertanyaanLanjutan.index', array_merge(request()->except('status', 'page'), [])) }}" 
+        <a href="{{ route($routePrefix . 'index', array_merge(request()->except('status', 'page'), [])) }}" 
            data-filter-card
            data-status=""
            data-color="maroon"
@@ -79,7 +103,7 @@
         @php
             $isBaruAktif = (string)request('status') === '0' || request('status') === 'baru';
         @endphp
-        <a href="{{ route('pertanyaanLanjutan.index', array_merge(request()->except('status', 'page'), ['status' => 0])) }}" 
+        <a href="{{ route($routePrefix . 'index', array_merge(request()->except('status', 'page'), ['status' => 0])) }}" 
            data-filter-card
            data-status="0"
            data-color="amber"
@@ -107,7 +131,7 @@
         @php
             $isDiprosesAktif = (string)request('status') === '1' || request('status') === 'sedang_ditangani';
         @endphp
-        <a href="{{ route('pertanyaanLanjutan.index', array_merge(request()->except('status', 'page'), ['status' => 1])) }}" 
+        <a href="{{ route($routePrefix . 'index', array_merge(request()->except('status', 'page'), ['status' => 1])) }}" 
            data-filter-card
            data-status="1"
            data-color="blue"
@@ -134,7 +158,7 @@
         @php
             $isDijawabAktif = (string)request('status') === '2' || request('status') === 'dijawab';
         @endphp
-        <a href="{{ route('pertanyaanLanjutan.index', array_merge(request()->except('status', 'page'), ['status' => 2])) }}" 
+        <a href="{{ route($routePrefix . 'index', array_merge(request()->except('status', 'page'), ['status' => 2])) }}" 
            data-filter-card
            data-status="2"
            data-color="emerald"
@@ -181,13 +205,13 @@
                     @endif
                 </h3>
                 <p class="text-xs text-gray-500 mt-1">
-                    Pertanyaan tersedia untuk seluruh Data Entry. Hanya satu petugas yang dapat mengambil setiap pertanyaan.
+                    Pertanyaan tersedia untuk ditinjau dan dijawab. Hanya satu petugas yang dapat mengambil setiap pertanyaan.
                 </p>
             </div>
 
             @if(request()->filled('status'))
                 <div class="shrink-0">
-                    <a href="{{ route('pertanyaanLanjutan.index', request()->except('status', 'page')) }}" 
+                    <a href="{{ route($routePrefix . 'index', request()->except('status', 'page')) }}" 
                        class="btn-ajax-reset text-xs font-semibold text-[#741228] hover:text-[#5e0d1f] flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100/80 transition-colors">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -213,6 +237,16 @@
                             <!-- STATUS DAN TANGGAL -->
                             <div class="flex flex-wrap items-center gap-2 mb-3">
 
+                                @php
+                                    $itemFak = $item->fakultas ?? 'umum';
+                                    $namaItemFak = \App\Helpers\FakultasHelper::getNamaByKode($itemFak, true);
+                                    $isDitanganiAdmin = $item->dataEntry && $item->dataEntry->role === 'super_admin';
+                                @endphp
+
+                                <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full {{ $itemFak === 'umum' ? 'bg-blue-50 text-blue-700 border border-blue-100' : 'bg-rose-50 text-[#741228] border border-rose-100' }}">
+                                    {{ $itemFak === 'umum' ? '🏛️' : '🎓' }} {{ $namaItemFak }}
+                                </span>
+
                                 @if ((int)$item->status === \App\Models\PertanyaanLanjutan::BARU)
                                     <span class="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 text-xs font-bold px-3 py-1 rounded-full">
                                         <span class="w-1.5 h-1.5 bg-amber-500 rounded-full"></span>
@@ -220,9 +254,9 @@
                                     </span>
 
                                 @elseif ((int)$item->status === \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI)
-                                    <span class="inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 text-xs font-bold px-3 py-1 rounded-full">
-                                        <span class="w-1.5 h-1.5 bg-blue-500 rounded-full"></span>
-                                        Sedang Ditangani
+                                    <span class="inline-flex items-center gap-1.5 {{ $isDitanganiAdmin ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-blue-50 text-blue-700 border border-blue-200' }} text-xs font-bold px-3 py-1 rounded-full">
+                                        <span class="w-1.5 h-1.5 {{ $isDitanganiAdmin ? 'bg-purple-500' : 'bg-blue-500' }} rounded-full"></span>
+                                        {{ $isDitanganiAdmin ? 'Sedang direview oleh Admin' : 'Sedang direview oleh Data Entry' }}
                                     </span>
 
                                 @elseif ((int)$item->status === \App\Models\PertanyaanLanjutan::DIJAWAB)
@@ -291,10 +325,14 @@
                             </div>
 
                             @if ($item->data_entry_id)
-                                <div class="flex items-center gap-2 text-xs text-blue-700 font-semibold">
+                                <div class="flex items-center gap-2 text-xs {{ $isDitanganiAdmin ? 'text-purple-700' : 'text-blue-700' }} font-semibold">
                                     <i class="fas fa-user-check w-4"></i>
                                     <span>
-                                        Ditangani oleh {{ $item->dataEntry->name ?? 'Data Entry' }}
+                                        @if ($isDitanganiAdmin)
+                                            Sedang direview oleh Admin ({{ $item->dataEntry->name ?? 'Admin' }})
+                                        @else
+                                            Sedang direview oleh Data Entry ({{ $item->dataEntry->name ?? 'Data Entry' }})
+                                        @endif
                                     </span>
                                 </div>
                             @endif
@@ -306,14 +344,14 @@
 
                             @if ((int)$item->status === \App\Models\PertanyaanLanjutan::BARU)
 
-                                <form action="{{ route('pertanyaanLanjutan.ambil', $item->id) }}"
+                                <form action="{{ route($routePrefix . 'ambil', $item->id) }}"
                                       method="POST">
                                     @csrf
 
                                     <button type="submit"
-                                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-xl font-bold text-xs transition shadow-sm">
+                                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-xl font-bold text-xs transition shadow-sm cursor-pointer">
                                         <i class="fas fa-hand-paper"></i>
-                                        <span>Ambil Pertanyaan</span>
+                                        <span>{{ session('user.role') === 'super_admin' ? 'Ambil untuk Review' : 'Ambil Pertanyaan' }}</span>
                                     </button>
 
                                 </form>
@@ -325,22 +363,28 @@
                                         $item->faqBaru &&
                                         (int)$item->faqBaru->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI
                                     )
-                                        <span class="inline-flex items-center px-4 py-2.5 bg-amber-50 text-amber-700 rounded-xl text-xs font-bold">
-                                            Menunggu Validasi
-                                        </span>
-                                    @else
-                                        <a href="{{ route('pertanyaanLanjutan.jawab', $item->id) }}"
-                                           class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-xl text-xs font-bold">
-                                            <i class="fas fa-pen"></i>
-                                            <span>{{ $item->faqBaru ? 'Lanjutkan Jawaban' : 'Jawab Pertanyaan' }}</span>
-                                        </a>
-                                    @endif
+                                    <span class="inline-flex items-center px-4 py-2.5 bg-amber-50 text-amber-700 rounded-xl text-xs font-bold">
+                                        Menunggu Validasi
+                                    </span>
+                                @else
+                                    <a href="{{ route($routePrefix . 'jawab', $item->id) }}"
+                                       class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-xl text-xs font-bold shadow-sm">
+                                        <i class="fas fa-pen"></i>
+                                        <span>{{ $item->faqBaru ? 'Lanjutkan Jawaban' : 'Jawab Pertanyaan' }}</span>
+                                    </a>
+                                @endif
 
                             @elseif ((int)$item->status === \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI)
 
-                                <span class="inline-flex items-center gap-2 px-4 py-2.5 bg-gray-100 text-gray-500 rounded-xl text-xs font-semibold">
+                                <span class="inline-flex items-center gap-2 px-4 py-2.5 {{ $isDitanganiAdmin ? 'bg-purple-50 text-purple-700 border border-purple-100' : 'bg-gray-100 text-gray-500' }} rounded-xl text-xs font-semibold">
                                     <i class="fas fa-lock"></i>
-                                    <span>Sudah Diambil</span>
+                                    <span>
+                                        @if ($isDitanganiAdmin)
+                                            Sedang direview oleh Admin ({{ $item->dataEntry->name ?? 'Admin' }})
+                                        @else
+                                            Sedang direview oleh Data Entry ({{ $item->dataEntry->name ?? 'Data Entry' }})
+                                        @endif
+                                    </span>
                                 </span>
 
                             @elseif ((int)$item->status === \App\Models\PertanyaanLanjutan::DIJAWAB)
@@ -396,7 +440,7 @@
 
                     @if(request()->filled('status'))
                         <div class="mt-4">
-                            <a href="{{ route('pertanyaanLanjutan.index') }}" 
+                            <a href="{{ route($routePrefix . 'index') }}" 
                                class="btn-ajax-reset inline-flex items-center gap-1.5 px-4 py-2 bg-[#741228] text-white rounded-xl text-xs font-bold hover:bg-[#5e0d1f] transition shadow-xs">
                                 <span>Tampilkan Semua Pertanyaan</span>
                             </a>

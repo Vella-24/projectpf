@@ -141,6 +141,15 @@
                         <span>Kelola Pengetahuan</span>
                     </a>
 
+                    <!-- Pertanyaan Mahasiswa -->
+                    <a href="{{ route('superadmin.pertanyaanLanjutan.index') }}" 
+                       class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 {{ request()->routeIs('superadmin.pertanyaanLanjutan.*') ? 'bg-white/15 text-white shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white' }}">
+                        <svg class="w-5 h-5 {{ request()->routeIs('superadmin.pertanyaanLanjutan.*') ? 'text-rose-200' : 'text-white/60' }}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                        </svg>
+                        <span>Pertanyaan Mahasiswa</span>
+                    </a>
+
                     <!-- 5. Manajemen Pengguna -->
                     <a href="{{ route('superadmin.index') }}" 
                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 {{ (request()->routeIs('superadmin.index') || request()->routeIs('superadmin.users.*')) ? 'bg-white/15 text-white shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white' }}">

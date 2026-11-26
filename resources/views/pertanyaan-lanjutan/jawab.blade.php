@@ -1,16 +1,20 @@
 
-@extends('layouts.data-entry')
+@extends(session('user.role') === 'super_admin' ? 'layouts.superadmin' : 'layouts.data-entry')
 
 @section('title', 'ASK UBAYA - Jawab Pertanyaan Mahasiswa')
 @section('page_title', 'Jawab Pertanyaan Mahasiswa')
 
 @section('content')
 
+@php
+    $routePrefix = session('user.role') === 'super_admin' ? 'superadmin.pertanyaanLanjutan.' : 'pertanyaanLanjutan.';
+@endphp
+
 <div class="space-y-6">
 
     <!-- HEADER -->
     <div>
-        <a href="{{ route('pertanyaanLanjutan.index') }}"
+        <a href="{{ route($routePrefix . 'index') }}"
            class="inline-flex items-center gap-2 text-sm font-semibold text-[#741228] hover:underline mb-4">
             ← Kembali ke Pertanyaan Mahasiswa
         </a>
@@ -20,7 +24,7 @@
         </h2>
 
         <p class="text-sm text-gray-500 mt-1">
-            Siapkan jawaban resmi untuk diperiksa oleh Validator.
+            {{ session('user.role') === 'super_admin' ? 'Siapkan jawaban resmi, simpan sebagai draft atau langsung terbitkan ke portal mahasiswa.' : 'Siapkan jawaban resmi untuk diperiksa oleh Validator.' }}
         </p>
     </div>
 
@@ -107,7 +111,7 @@
 
     <!-- FORM JAWABAN -->
     <form id="formJawaban"
-          action="{{ route('pertanyaanLanjutan.simpanJawaban', $tugas->id) }}"
+          action="{{ route($routePrefix . 'simpanJawaban', $tugas->id) }}"
           method="POST"
           class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8">
 
@@ -247,22 +251,32 @@
 
             <button type="submit"
                     onclick="document.getElementById('aksiJawaban').value='draft'"
-                    class="px-6 py-3 rounded-xl border border-gray-200 text-sm font-bold text-gray-800 hover:bg-gray-50">
+                    class="px-6 py-3 rounded-xl border border-gray-200 text-sm font-bold text-gray-800 hover:bg-gray-50 cursor-pointer">
                 Simpan Draft
             </button>
 
-            <button type="submit"
-                    onclick="document.getElementById('aksiJawaban').value='kirim'"
-                    class="px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm">
-                Kirim untuk Validasi →
-            </button>
+            @if(session('user.role') === 'super_admin')
+                {{-- Tombol khusus Super Admin --}}
+                <button type="submit"
+                        onclick="document.getElementById('aksiJawaban').value='terbitkan'"
+                        class="px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
+                    ✓ Simpan & Publikasikan
+                </button>
+            @else
+                {{-- Tombol khusus Data Entry --}}
+                <button type="submit"
+                        onclick="document.getElementById('aksiJawaban').value='kirim'"
+                        class="px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
+                    Kirim untuk Validasi →
+                </button>
+            @endif
 
         </div>
 
     </form>
 
     {{-- Form Tutup — TERPISAH dari form utama agar tidak perlu isi jawaban --}}
-    <form action="{{ route('pertanyaanLanjutan.tutup', $tugas->id) }}" method="POST"
+    <form action="{{ route($routePrefix . 'tutup', $tugas->id) }}" method="POST"
           onsubmit="return confirm('Yakin menutup pertanyaan ini? Jawaban FAQ asal dianggap sudah cukup jelas.')">
         @csrf
         @method('PATCH')
@@ -272,7 +286,7 @@
                 <p class="text-xs text-amber-700 mt-0.5">Klik tombol ini untuk menutup pertanyaan tanpa perlu menulis jawaban baru.</p>
             </div>
             <button type="submit"
-                    class="shrink-0 px-6 py-3 rounded-xl border border-amber-400 bg-white text-sm font-bold text-amber-800 hover:bg-amber-100 transition">
+                    class="shrink-0 px-6 py-3 rounded-xl border border-amber-400 bg-white text-sm font-bold text-amber-800 hover:bg-amber-100 transition cursor-pointer">
                 Tutup Pertanyaan Ini
             </button>
         </div>

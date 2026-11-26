@@ -88,6 +88,13 @@ Route::prefix('superadmin')->middleware(CheckRole::class . ':super_admin')->grou
     Route::put('/pertanyaan/{id}', [AdminController::class, 'pertanyaanUpdate'])->name('superadmin.pertanyaan.update');
     Route::delete('/pertanyaan/{id}', [AdminController::class, 'pertanyaanDestroy'])->name('superadmin.pertanyaan.destroy');
 
+    // Pertanyaan Lanjutan Mahasiswa untuk Super Admin
+    Route::get('/pertanyaan-lanjutan', [PertanyaanLanjutanController::class, 'index'])->name('superadmin.pertanyaanLanjutan.index');
+    Route::post('/pertanyaan-lanjutan/{id}/ambil', [PertanyaanLanjutanController::class, 'ambil'])->name('superadmin.pertanyaanLanjutan.ambil');
+    Route::get('/pertanyaan-lanjutan/{id}/jawab', [PertanyaanLanjutanController::class, 'jawab'])->name('superadmin.pertanyaanLanjutan.jawab');
+    Route::post('/pertanyaan-lanjutan/{id}/jawab', [PertanyaanLanjutanController::class, 'simpanJawaban'])->name('superadmin.pertanyaanLanjutan.simpanJawaban');
+    Route::patch('/pertanyaan-lanjutan/{id}/tutup', [PertanyaanLanjutanController::class, 'tutup'])->name('superadmin.pertanyaanLanjutan.tutup');
+
     // Manajemen Pengguna
     Route::get('/', [AdminController::class, 'index'])->name('superadmin.index');
     Route::get('/create', [AdminController::class, 'create'])->name('superadmin.users.create');
