@@ -213,35 +213,22 @@
                         </div>
                     </div>
 
-                    <!-- Section 3: Data Kontak Mahasiswa -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                        <div>
-                            <label for="nama_mahasiswa" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                Nama Lengkap <span class="text-gray-400 font-normal lowercase">(opsional)</span>
-                            </label>
-                            <input 
-                                type="text" 
-                                id="nama_mahasiswa" 
-                                name="nama_mahasiswa" 
-                                value="{{ old('nama_mahasiswa') }}" 
-                                placeholder="Nama kamu..." 
-                                class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#7C1224] text-xs sm:text-sm text-gray-900"
-                            >
-                        </div>
-                        <div>
-                            <label for="email_mahasiswa" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                                Email Mahasiswa (Aktif) <span class="text-rose-600">*</span>
-                            </label>
-                            <input 
-                                type="email" 
-                                id="email_mahasiswa" 
-                                name="email_mahasiswa" 
-                                required
-                                value="{{ old('email_mahasiswa') }}" 
-                                placeholder="s160421001@student.ubaya.ac.id" 
-                                class="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#7C1224] text-xs sm:text-sm text-gray-900"
-                            >
-                        </div>
+                    <!-- Section 3: Email Mahasiswa (auto-fill dari NRP) -->
+                    <div class="pt-2">
+                        <label for="email_mahasiswa" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                            Email Mahasiswa (Aktif) <span class="text-rose-600">*</span>
+                        </label>
+                        <input 
+                            type="email" 
+                            id="email_mahasiswa" 
+                            name="email_mahasiswa" 
+                            required
+                            readonly
+                            value="{{ old('email_mahasiswa') }}" 
+                            placeholder="Otomatis terisi setelah NRP dimasukkan" 
+                            class="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#7C1224] text-xs sm:text-sm"
+                        >
+                        <p class="mt-1 text-[11px] text-gray-400">Email diisi otomatis berdasarkan NRP yang kamu masukkan.</p>
                     </div>
 
                     <!-- Section 4: Isi Pertanyaan -->
@@ -306,10 +293,27 @@
             '19': 'Fakultas Kedokteran'
         };
 
+        function updateEmailFromNrp(nrp) {
+            const emailInput = document.getElementById('email_mahasiswa');
+            if (!emailInput) return;
+            const clean = nrp.replace(/\D/g, '');
+            if (clean.length === 9) {
+                emailInput.value = `s${clean}@student.ubaya.ac.id`;
+            } else {
+                const serverOld = "{{ old('email_mahasiswa') }}";
+                if (!serverOld) {
+                    emailInput.value = '';
+                    emailInput.placeholder = 'Otomatis terisi setelah NRP dimasukkan';
+                }
+            }
+        }
+
         function detectFaculty(val) {
             const clean = val.replace(/\D/g, '');
             const counter = document.getElementById('nrp-counter');
             if (counter) counter.innerText = `${clean.length}/9`;
+
+            updateEmailFromNrp(clean);
 
             if (clean.length === 9) {
                 localStorage.setItem('askubaya_nrp', clean);
@@ -365,13 +369,13 @@
         document.addEventListener('DOMContentLoaded', function() {
             const nrpInput = document.getElementById('nrp');
             if (nrpInput) {
-                if (!nrpInput.value.trim()) {
-                    const storedNrp = localStorage.getItem('askubaya_nrp');
-                    if (storedNrp && storedNrp.length === 9) {
-                        nrpInput.value = storedNrp;
-                    }
-                }
                 detectFaculty(nrpInput.value);
+            }
+
+            const emailInput = document.getElementById('email_mahasiswa');
+            const serverOldEmail = "{{ old('email_mahasiswa') }}";
+            if (emailInput && serverOldEmail && !emailInput.value) {
+                emailInput.value = serverOldEmail;
             }
         });
     </script>

@@ -826,21 +826,11 @@
 
             if (urlNrp) {
                 localStorage.setItem('askubaya_nrp', urlNrp);
+            } else {
+                localStorage.removeItem('askubaya_nrp');
             }
-            // Sengaja TIDAK mengisi quick-nrp-input dari localStorage
-            // agar input selalu kosong saat halaman baru dimuat tanpa NRP di URL
-
-            // Sinkronisasi link pertanyaan lanjutan dan ajukan pertanyaan dengan NRP tersimpan
-            const storedNrp = localStorage.getItem('askubaya_nrp');
-            if (storedNrp && storedNrp.length === 9) {
-                document.querySelectorAll('.feedback-btn-no').forEach(btn => {
-                    if (btn.href && !btn.href.includes('nrp=')) {
-                        const url = new URL(btn.href, window.location.origin);
-                        url.searchParams.set('nrp', storedNrp);
-                        btn.href = url.toString();
-                    }
-                });
-            }
+            // Input NRP dan link pertanyaan lanjutan / ajukan pertanyaan hanya terisi
+            // jika NRP benar-benar dimasukkan pada halaman awal (ada di parameter URL ?nrp=...)
         }
 
         // Staff Portal Modal
@@ -962,7 +952,7 @@
                     }
 
                     debounceTimer = setTimeout(() => {
-                        const currentNrp = new URLSearchParams(window.location.search).get('nrp') || localStorage.getItem('askubaya_nrp') || '';
+                        const currentNrp = new URLSearchParams(window.location.search).get('nrp') || '';
                         const nrpQueryParam = currentNrp ? `&nrp=${encodeURIComponent(currentNrp)}` : '';
 
                         fetch(`{{ route('mahasiswa.suggest') }}?q=${encodeURIComponent(query)}${nrpQueryParam}`, {
