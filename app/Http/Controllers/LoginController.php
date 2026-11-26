@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use App\Http\Controllers\UserController;
 
 class LoginController extends Controller
 {
@@ -38,7 +38,18 @@ class LoginController extends Controller
             ->where('email', $request->email)
             ->first();
 
-        if (!$user || !Hash::check($request->password, $user->password)) {
+        if (!$user) {
+            return back()->with('error', 'Email atau password salah!');
+        }
+
+        if ($user->status === User::STATUS_BELUM_AKTIF || $user->password === null) {
+            return back()->with(
+                'error',
+                'Akun Anda belum diaktivasi. Silakan buka link aktivasi untuk mengatur password terlebih dahulu!'
+            );
+        }
+
+        if (!Hash::check($request->password, $user->password)) {
             return back()->with('error', 'Email atau password salah!');
         }
 

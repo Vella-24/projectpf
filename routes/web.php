@@ -6,6 +6,7 @@ use App\Http\Controllers\LoginController;
 use App\Http\Controllers\ValidatorController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\ActivationController;
 use App\Http\Controllers\PertanyaanLanjutanController;
 use App\Http\Middleware\CheckRole;
 
@@ -46,6 +47,10 @@ Route::get('/login', [LoginController::class, 'login']);
 Route::post('/login', [LoginController::class, 'prosesLogin']);
 
 Route::get('/logout', [LoginController::class, 'logout']);
+
+// Aktivasi akun pengguna baru & pengaturan password mandiri
+Route::get('/aktivasi/{token}', [ActivationController::class, 'show'])->name('activation.show');
+Route::post('/aktivasi/{token}', [ActivationController::class, 'activate'])->name('activation.activate');
 
 // Resource Route untuk CRUD Pertanyaan (FAQ)
 Route::resource('pertanyaan', PertanyaanController::class)
@@ -99,6 +104,7 @@ Route::prefix('superadmin')->middleware(CheckRole::class . ':super_admin')->grou
     Route::get('/', [AdminController::class, 'index'])->name('superadmin.index');
     Route::get('/create', [AdminController::class, 'create'])->name('superadmin.users.create');
     Route::post('/', [AdminController::class, 'store'])->name('superadmin.users.store');
+    Route::post('/{id}/resend-activation', [AdminController::class, 'resendActivation'])->name('superadmin.users.resendActivation');
     Route::get('/{id}/edit', [AdminController::class, 'edit'])->name('superadmin.users.edit');
     Route::put('/{id}', [AdminController::class, 'update'])->name('superadmin.users.update');
     Route::delete('/{id}', [AdminController::class, 'destroy'])->name('superadmin.users.destroy');

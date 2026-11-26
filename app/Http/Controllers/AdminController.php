@@ -7,8 +7,8 @@ use App\Models\Pertanyaan;
 use App\Models\Kategori;
 use App\Models\Tag;
 use App\Models\RiwayatJawaban;
+use App\Services\ActivationLinkService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 
 class AdminController extends Controller
 {
@@ -451,13 +451,12 @@ class AdminController extends Controller
         return view('superadmin.users.create', compact('daftarFakultas'));
     }
 
-    // Menyimpan pengguna baru
+    // Menyimpan pengguna baru (status Belum Aktif, tanpa password dari Super Admin)
     public function store(Request $request)
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
-            'password' => 'required|string|min:8|confirmed',
             'role' => 'required|in:data_entry,validator,super_admin',
             'unit' => 'nullable|string|in:umum,11,12,13,14,15,16,17,18,19',
         ]);
@@ -469,16 +468,66 @@ class AdminController extends Controller
             $validated['unit'] = $validated['unit'] ?? 'umum';
         }
 
-        User::create([
+        $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
+            'password' => null,
             'role' => $validated['role'],
             'unit' => $validated['unit'],
+            'status' => User::STATUS_BELUM_AKTIF,
         ]);
 
+        return $this->redirectWithActivationResult(
+            $user,
+            "Pengguna {$user->name} berhasil ditambahkan dalam status Belum Aktif."
+        );
+    }
+
+    // Membuat ulang token aktivasi & mengirim email / menampilkan one-time URL
+    public function resendActivation($id)
+    {
+        $user = User::findOrFail($id);
+
+        if ($user->password !== null) {
+            return redirect()->route('superadmin.index')
+                ->with('error', 'Akun ini sudah aktif dan memiliki password.');
+        }
+
+        if ($user->status !== User::STATUS_BELUM_AKTIF) {
+            $user->status = User::STATUS_BELUM_AKTIF;
+            $user->save();
+        }
+
+        return $this->redirectWithActivationResult(
+            $user,
+            "Link aktivasi baru untuk {$user->name} berhasil dibuat."
+        );
+    }
+
+    protected function redirectWithActivationResult(User $user, string $baseSuccessMessage)
+    {
+        $activationService = app(ActivationLinkService::class);
+        $tokenData = $activationService->generateForUser($user);
+        $delivery = $activationService->deliverActivationLink(
+            $user,
+            $tokenData['url'],
+            $tokenData['expires_at']
+        );
+
+        if ($delivery['sent']) {
+            return redirect()->route('superadmin.index')
+                ->with('sukses', "{$baseSuccessMessage} Link aktivasi telah dikirim ke email {$user->email} (berlaku 24 jam).");
+        }
+
         return redirect()->route('superadmin.index')
-            ->with('sukses', 'Pengguna berhasil ditambahkan!');
+            ->with('sukses', $baseSuccessMessage)
+            ->with('one_time_activation', [
+                'user_name' => $user->name,
+                'user_email' => $user->email,
+                'url' => $tokenData['url'],
+                'expires_at' => $tokenData['expires_at']->copy()->locale('id')->isoFormat('D MMMM Y, HH:mm'),
+                'reason' => $delivery['reason'],
+            ]);
     }
 
     // Menampilkan form edit
@@ -490,18 +539,21 @@ class AdminController extends Controller
         return view('superadmin.users.edit', compact('user', 'daftarFakultas'));
     }
 
-    // Memperbarui pengguna
+    // Memperbarui pengguna (Super Admin tidak mengisi atau mengubah password pengguna)
     public function update(Request $request, $id)
     {
         $user = User::findOrFail($id);
 
+        $allowedStatuses = $user->password === null
+            ? 'belum_aktif,nonaktif'
+            : 'aktif,nonaktif';
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email,' . $id,
-            'password' => 'nullable|string|min:8|confirmed',
             'role' => 'required|in:data_entry,validator,super_admin',
             'unit' => 'nullable|string|in:umum,11,12,13,14,15,16,17,18,19',
-            'status' => 'required|in:aktif,nonaktif',
+            'status' => "required|in:{$allowedStatuses}",
         ]);
 
         if ($validated['role'] === 'super_admin') {
@@ -515,11 +567,6 @@ class AdminController extends Controller
         $user->role = $validated['role'];
         $user->unit = $validated['unit'];
         $user->status = $validated['status'];
-
-        if (!empty($validated['password'])) {
-            $user->password = Hash::make($validated['password']);
-        }
-
         $user->save();
 
         return redirect()->route('superadmin.index')

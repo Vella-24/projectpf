@@ -43,24 +43,6 @@
                     @enderror
                 </div>
 
-                <!-- Password Baru -->
-                <div>
-                    <label for="password" class="block text-sm font-bold text-gray-800 mb-1.5">Password Baru</label>
-                    <input type="password" name="password" id="password" placeholder="Kosongkan jika tidak ingin mengganti password"
-                           class="w-full px-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition">
-                    <p class="text-xs text-gray-400 mt-1">Kosongkan jika tidak ingin merubah password saat ini.</p>
-                    @error('password')
-                        <p class="text-xs text-rose-600 mt-1.5 font-medium">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <!-- Konfirmasi Password Baru -->
-                <div>
-                    <label for="password_confirmation" class="block text-sm font-bold text-gray-800 mb-1.5">Konfirmasi Password Baru</label>
-                    <input type="password" name="password_confirmation" id="password_confirmation" placeholder="Ulangi password baru"
-                           class="w-full px-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition">
-                </div>
-
                 <!-- Role Pengguna -->
                 <div>
                     <label for="role" class="block text-sm font-bold text-gray-800 mb-1.5">Role Pengguna</label>
@@ -98,15 +80,25 @@
                     <select name="status" id="status" required
                             class="w-full px-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-gray-800 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition cursor-pointer">
 
-                        <option value="aktif"
-                            {{ old('status', $user->status) == 'aktif' ? 'selected' : '' }}>
-                            Aktif
-                        </option>
-
-                        <option value="nonaktif"
-                            {{ old('status', $user->status) == 'nonaktif' ? 'selected' : '' }}>
-                            Nonaktif
-                        </option>
+                        @if($user->password === null)
+                            <option value="belum_aktif"
+                                {{ old('status', $user->status) == 'belum_aktif' ? 'selected' : '' }}>
+                                Belum Aktif (Menunggu Aktivasi Password)
+                            </option>
+                            <option value="nonaktif"
+                                {{ old('status', $user->status) == 'nonaktif' ? 'selected' : '' }}>
+                                Nonaktif
+                            </option>
+                        @else
+                            <option value="aktif"
+                                {{ old('status', $user->status) == 'aktif' ? 'selected' : '' }}>
+                                Aktif
+                            </option>
+                            <option value="nonaktif"
+                                {{ old('status', $user->status) == 'nonaktif' ? 'selected' : '' }}>
+                                Nonaktif
+                            </option>
+                        @endif
                     </select>
 
                     @error('status')
@@ -114,7 +106,11 @@
                     @enderror
 
                     <p class="text-xs text-gray-400 mt-1">
-                        Pengguna dengan status nonaktif tidak dapat login ke sistem.
+                        @if($user->password === null)
+                            Pengguna belum mengatur password. Status baru dapat menjadi Aktif setelah pengguna membuka link aktivasi.
+                        @else
+                            Pengguna dengan status nonaktif tidak dapat login ke sistem.
+                        @endif
                     </p>
                 </div>
 

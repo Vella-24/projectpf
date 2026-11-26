@@ -179,6 +179,12 @@
             <a href="/login" class="cancel-link">← Batal, kembali ke login</a>
         @endif
 
+        @if (session('sukses'))
+            <div style="margin-top:15px; padding:12px 14px; border-radius:8px; background:#e8f5e9; border:1px solid #a5d6a7; color:#2e7d32; font-size:13px; text-align:center;">
+                {{ session('sukses') }}
+            </div>
+        @endif
+
         @if (session('error'))
             <p class="error-message" style="margin-top:15px; color:#c62828; font-size:14px; text-align:center;">
                 {{ session('error') }}

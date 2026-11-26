@@ -43,6 +43,41 @@
         </div>
     @endif
 
+    @if(session('one_time_activation'))
+        @php $ota = session('one_time_activation'); @endphp
+        <div class="bg-amber-50 border border-amber-300 text-amber-950 px-5 py-4 rounded-2xl shadow-sm mb-6">
+            <div class="flex items-start gap-3">
+                <svg class="w-6 h-6 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                </svg>
+                <div class="flex-1 min-w-0">
+                    <div class="flex flex-wrap items-center gap-2 mb-1">
+                        <h3 class="text-sm font-extrabold text-amber-950">Link Aktivasi Sekali Pakai (Hanya Ditampilkan Sekali)</h3>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-200/80 text-amber-900">Berlaku 24 Jam</span>
+                    </div>
+                    <p class="text-xs text-amber-900/90 leading-relaxed mb-3">
+                        @if(($ota['reason'] ?? '') === 'smtp_failed')
+                            Pengiriman email ke <strong>{{ $ota['user_email'] }}</strong> gagal (SMTP tidak dapat dijangkau).
+                        @else
+                            Server berjalan secara lokal tanpa layanan SMTP aktif.
+                        @endif
+                        Salin tautan di bawah ini sekarang dan serahkan kepada <strong>{{ $ota['user_name'] }}</strong> ({{ $ota['user_email'] }}) untuk mengatur password-nya sendiri sebelum <strong>{{ $ota['expires_at'] }}</strong>.
+                        <strong>Setelah halaman ini ditutup atau dimuat ulang, tautan ini tidak dapat dilihat kembali.</strong>
+                    </p>
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input type="text" id="oneTimeActivationUrl" readonly value="{{ $ota['url'] }}"
+                               onclick="this.select()"
+                               class="flex-1 px-3 py-2 bg-white border border-amber-300 rounded-xl text-xs font-mono text-gray-800 select-all focus:outline-none focus:border-[#741228]">
+                        <button type="button" onclick="copyActivationUrl(this)"
+                                class="px-4 py-2 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-xs font-bold transition cursor-pointer shrink-0">
+                            Salin Link
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <!-- Table Card Container -->
     <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-6">
         
@@ -136,6 +171,11 @@
                                     <span class="w-1.5 h-1.5 rounded-full bg-green-500 mr-1.5"></span>
                                     Aktif
                                 </span>
+                            @elseif ($user->status == 'belum_aktif' || $user->password === null)
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/70">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5"></span>
+                                    Belum Aktif
+                                </span>
                             @else
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-red-50 text-red-700">
                                     <span class="w-1.5 h-1.5 rounded-full bg-red-500 mr-1.5"></span>
@@ -144,9 +184,25 @@
                             @endif
                         </td>
 
-                        <!-- Aksi (Edit & Delete Icons Sesuai Desain Foto) -->
+                        <!-- Aksi (Resend Activation, Edit & Delete Icons) -->
                         <td class="py-3.5 px-4 text-right">
                             <div class="inline-flex items-center gap-1 justify-end">
+                                @if ($user->password === null)
+                                    <form action="{{ route('superadmin.users.resendActivation', $user->id) }}"
+                                          method="POST"
+                                          onsubmit="return confirm('Buat link aktivasi baru untuk {{ $user->name }}? Link aktivasi lama tidak akan berlaku lagi.')"
+                                          class="inline-block m-0">
+                                        @csrf
+                                        <button type="submit"
+                                                class="p-1.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition cursor-pointer"
+                                                title="Kirim / Buat Ulang Link Aktivasi">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                                            </svg>
+                                        </button>
+                                    </form>
+                                @endif
+
                                 <!-- Edit Icon -->
                                 <a href="{{ route('superadmin.users.edit', $user->id) }}" 
                                    class="p-1.5 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition" 
@@ -235,6 +291,30 @@
         if (searchInput) searchInput.value = '';
         if (roleFilter) roleFilter.value = 'semua';
         filterUsers();
+    }
+
+    function copyActivationUrl(button) {
+        const input = document.getElementById('oneTimeActivationUrl');
+        if (!input) return;
+
+        const onCopied = () => {
+            const originalText = button.textContent;
+            button.textContent = 'Tersalin!';
+            setTimeout(() => { button.textContent = originalText; }, 2000);
+        };
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(input.value).then(onCopied).catch(() => {
+                input.select();
+                document.execCommand('copy');
+                onCopied();
+            });
+        } else {
+            input.select();
+            input.setSelectionRange(0, 99999);
+            document.execCommand('copy');
+            onCopied();
+        }
     }
 </script>
 @endsection

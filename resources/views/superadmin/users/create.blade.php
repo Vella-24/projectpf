@@ -42,21 +42,10 @@
                     @enderror
                 </div>
 
-                <!-- Password -->
-                <div>
-                    <label for="password" class="block text-sm font-bold text-gray-800 mb-1.5">Password</label>
-                    <input type="password" name="password" id="password" placeholder="Minimal 8 karakter" required
-                           class="w-full px-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition">
-                    @error('password')
-                        <p class="text-xs text-rose-600 mt-1.5 font-medium">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <!-- Konfirmasi Password -->
-                <div>
-                    <label for="password_confirmation" class="block text-sm font-bold text-gray-800 mb-1.5">Konfirmasi Password</label>
-                    <input type="password" name="password_confirmation" id="password_confirmation" placeholder="Ulangi password" required
-                           class="w-full px-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition">
+                <!-- Info Aktivasi Tanpa Password -->
+                <div class="bg-amber-50/80 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900 leading-relaxed">
+                    <span class="font-bold block mb-0.5">Aktivasi Mandiri oleh Pengguna</span>
+                    Super Admin tidak perlu mengisi password. Akun akan disimpan dalam status <strong>Belum Aktif</strong>, dan tautan aktivasi sekali pakai (berlaku 24 jam) akan dikirim ke email pengguna atau ditampilkan sekali di layar jika server berjalan tanpa SMTP.
                 </div>
 
                 <!-- Role Pengguna -->

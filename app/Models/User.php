@@ -13,6 +13,10 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    public const STATUS_AKTIF = 'aktif';
+    public const STATUS_NONAKTIF = 'nonaktif';
+    public const STATUS_BELUM_AKTIF = 'belum_aktif';
+
     /**
      * The attributes that are mass assignable.
      *
@@ -24,6 +28,9 @@ class User extends Authenticatable
         'password',
         'role',
         'unit',
+        'status',
+        'activation_token',
+        'activation_token_expires_at',
     ];
 
     /**
@@ -34,6 +41,11 @@ class User extends Authenticatable
         return \App\Helpers\FakultasHelper::getNamaByKode($this->unit, true);
     }
 
+    public function isBelumAktif(): bool
+    {
+        return $this->status === self::STATUS_BELUM_AKTIF || $this->password === null;
+    }
+
     /**
      * The attributes that should be hidden for serialization.
      *
@@ -42,6 +54,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'activation_token',
     ];
 
     /**
@@ -53,6 +66,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'activation_token_expires_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
