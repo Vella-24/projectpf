@@ -169,7 +169,10 @@ class PembaruanKebijakanDanArsipTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Kebijakan Cuti Lama')
             ->assertSee('Tidak Membantu')
-            ->assertSee('Belum menemukan jawaban yang sesuai?');
+            ->assertSee('Belum menemukan jawaban yang sesuai?')
+            ->assertDontSee('Portal Staf');
+
+        $this->flushSession()->get('/login')->assertOk();
 
         // Super Admin tidak boleh menghapus pertanyaan yang sudah disetujui maupun yang sudah diarsipkan
         $this->withSession($this->sessionFor($sa))

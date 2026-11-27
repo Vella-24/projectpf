@@ -134,15 +134,6 @@
                 </div>
             </a>
 
-            <!-- Portal Staf Button & Trigger -->
-            <div class="relative">
-                <a href="/login" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-gray-200 text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 hover:border-gray-300 shadow-2xs transition-all active:scale-95">
-                    <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                    </svg>
-                    <span>Portal Staf</span>
-                </a>
-            </div>
         </div>
     </header>
 
@@ -606,72 +597,6 @@
         </div>
     </div>
 
-    <!-- Modal: Portal Staf (Admin & Data Entry) -->
-    <!-- <div id="modalStaff" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 hidden">
-        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-gray-150 transform transition-all">
-            <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-10 h-10 rounded-xl bg-[#7C1224] text-white flex items-center justify-center">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-bold text-gray-900 leading-tight">Portal Staf UBAYA</h3>
-                        <span class="text-xs text-gray-500 font-medium">Manajemen FAQ & Data Entry</span>
-                    </div>
-                </div>
-                <button type="button" onclick="toggleStaffModal()" class="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                    </svg>
-                </button>
-            </div>
-
-            <p class="text-sm text-gray-600 mb-6 leading-relaxed">
-                Akses cepat untuk staf data entry dalam mengelola pertanyaan, memvalidasi konten, dan mengatur kategori.
-            </p>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-                <a href="{{ route('pertanyaan.create') }}" class="p-4 rounded-2xl border border-gray-200 hover:border-[#7C1224] hover:bg-rose-50/30 transition group flex flex-col justify-between">
-                    <div class="w-9 h-9 rounded-xl bg-rose-50 text-[#7C1224] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="font-bold text-gray-900 group-hover:text-[#7C1224] text-sm">Tambah Pertanyaan</div>
-                        <div class="text-xs text-gray-400 mt-0.5">Input FAQ baru ke sistem</div>
-                    </div>
-                </a>
-
-                <a href="{{ route('kategori.index') }}" class="p-4 rounded-2xl border border-gray-200 hover:border-[#7C1224] hover:bg-rose-50/30 transition group flex flex-col justify-between">
-                    <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="font-bold text-gray-900 group-hover:text-[#7C1224] text-sm">Kelola Kategori</div>
-                        <div class="text-xs text-gray-400 mt-0.5">Atur bidang & topik</div>
-                    </div>
-                </a>
-            </div>
-
-            <-- Filter Status FAQ -->
-            <!-- <div class="pt-4 border-t border-gray-150">
-                <span class="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-2.5">Filter Berdasarkan Status:</span>
-                <div class="flex flex-wrap gap-2">
-                    <a href="{{ route('pertanyaan.index') }}" class="px-3 py-1 rounded-full text-xs font-semibold {{ !request('status') ? 'bg-gray-800 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200' }}">Semua Status</a>
-                    <a href="{{ route('pertanyaan.index', ['status' => 2]) }}" class="px-3 py-1 rounded-full text-xs font-semibold {{ (string)request('status') === '2' || request('status') === 'disetujui' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }}">Disetujui</a>
-                    <a href="{{ route('pertanyaan.index', ['status' => 1]) }}" class="px-3 py-1 rounded-full text-xs font-semibold {{ (string)request('status') === '1' || request('status') === 'menunggu_validasi' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-700 hover:bg-amber-100' }}">Menunggu</a>
-                    <a href="{{ route('pertanyaan.index', ['status' => 0]) }}" class="px-3 py-1 rounded-full text-xs font-semibold {{ (string)request('status') === '0' || request('status') === 'draft' ? 'bg-gray-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200' }}">Draft</a>
-                    <a href="{{ route('pertanyaan.index', ['status' => 3]) }}" class="px-3 py-1 rounded-full text-xs font-semibold {{ (string)request('status') === '3' || request('status') === 'ditolak' ? 'bg-red-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100' }}">Ditolak</a>
-                </div>
-            </div>
-        </div>
-    </div> -->
-
     <!-- Scripts for Accordion, Feedback, and NRP Customization -->
     <script>
         // Toggle Accordion functionality
@@ -809,12 +734,6 @@
             // jika NRP benar-benar dimasukkan pada halaman awal (ada di parameter URL ?nrp=...)
         }
 
-        // Staff Portal Modal
-        function toggleStaffModal() {
-            const modal = document.getElementById('modalStaff');
-            modal.classList.toggle('hidden');
-        }
-
         // Feedback Handler
         function submitFeedback(id, type) {
             const container = document.getElementById('feedback-group-' + id);
@@ -858,12 +777,10 @@
             }, 3000);
         }
 
-        // Auto close modals when clicking backdrop
+        // Close the NRP modal when clicking its backdrop
         window.addEventListener('click', function(e) {
             const nrpModal = document.getElementById('modalNrp');
-            const staffModal = document.getElementById('modalStaff');
             if (e.target === nrpModal) closeNrpModal();
-            if (e.target === staffModal) toggleStaffModal();
         });
 
         function escapeHtml(text) {
