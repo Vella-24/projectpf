@@ -26,7 +26,13 @@
             </a>
 
             <!-- Tombol Aksi -->
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 flex-wrap">
+                @if((int)$pertanyaan->status === \App\Models\Pertanyaan::DISETUJUI)
+                    <a href="{{ route('superadmin.pertanyaan.perbaruiLangsungForm', $pertanyaan->id) }}"
+                       class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-2xl text-xs font-bold transition">
+                        <span>Buka Mode Perbarui Langsung (Jalur 1)</span>
+                    </a>
+                @endif
                 <button type="button" 
                         onclick="submitDenganStatus(0)" 
                         class="btn-submit-action px-5 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-2xl text-xs font-bold transition shadow-sm hover:shadow cursor-pointer">

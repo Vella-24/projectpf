@@ -24,7 +24,7 @@
 <div class="space-y-6 pt-2">
 
     <!-- Sub-Bar Navigasi & Aksi -->
-    <div class="flex items-center justify-between pb-2">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
         <a href="{{ $backRoute }}" 
            class="inline-flex items-center gap-2 text-xs font-bold text-gray-500 hover:text-gray-800 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -33,9 +33,17 @@
             <span>Kembali ke Beranda</span>
         </a>
 
-        <div class="flex items-center gap-3">
+        @php
+            $currentUserId = (int) session('user.id');
+            $currentUserUnit = session('user.unit', 'umum');
+            $activeHandlerName = $pertanyaan->activeHandlerName();
+            $canEditPolicy = $pertanyaan->canBeEditedForPolicyUpdateBy($currentUserId, $currentUserUnit);
+            $canClaimPolicy = $pertanyaan->canBeClaimedForUpdateBy($currentUserId, $currentUserUnit);
+        @endphp
+
+        <div class="flex flex-wrap items-center gap-2.5">
             @if(session('user.role') === 'data_entry')
-                @if($pertanyaan->is_perlu_pembaruan)
+                @if($pertanyaan->is_perlu_pembaruan && $canEditPolicy)
                     <a href="{{ route('pertanyaan.edit', $pertanyaan->id) }}" 
                        class="inline-flex items-center gap-2 px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-2xl text-xs font-bold transition shadow-sm hover:shadow">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -43,13 +51,28 @@
                         </svg>
                         <span>Perbarui Jawaban</span>
                     </a>
+                @elseif($pertanyaan->is_perlu_pembaruan && $canClaimPolicy)
+                    <form action="{{ route('pertanyaan.ambilPembaruan', $pertanyaan->id) }}" method="POST" class="inline">
+                        @csrf
+                        <button type="submit"
+                                class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-2xl text-xs font-bold transition shadow-sm cursor-pointer">
+                            <span>Ambil &amp; Perbarui</span>
+                        </button>
+                    </form>
+                @elseif($pertanyaan->is_perlu_pembaruan)
+                    <span class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-blue-50 text-blue-700 rounded-2xl text-xs font-bold border border-blue-200 cursor-not-allowed">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                        <span>{{ $activeHandlerName ? "Sudah diambil oleh {$activeHandlerName}" : 'Ditugaskan ke ' . ($pertanyaan->targetDataEntry?->name ?? 'Data Entry terkait') }}</span>
+                    </span>
                 @elseif($pertanyaan->isLockedForDataEntry())
                     <span class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-gray-100 text-gray-500 rounded-2xl text-xs font-bold border border-gray-200 cursor-not-allowed" 
                           title="Terkunci: Pertanyaan sudah disetujui & tayang di halaman mahasiswa.">
                         <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                         </svg>
-                        <span>Terkunci (Tayang di Mahasiswa)</span>
+                        <span>{{ $pertanyaan->isArchived() ? 'Diarsipkan (Terkunci)' : ($pertanyaan->is_pembaruan_menunggu_validasi ? 'Terkunci (Sedang Ditinjau Validator)' : 'Terkunci (Tayang di Mahasiswa)') }}</span>
                     </span>
                 @else
                     <!-- Edit Normal -->
@@ -62,6 +85,7 @@
                     </a>
 
                     <!-- Hapus Normal -->
+                    @if(!$pertanyaan->isLockedDeleteForDataEntry() && (int)$pertanyaan->user_id === $currentUserId)
                     <form action="{{ $destroyRoute }}" method="POST" class="inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus pertanyaan ini?');">
                         @csrf
                         @method('DELETE')
@@ -73,36 +97,115 @@
                             <span>Hapus</span>
                         </button>
                     </form>
+                    @endif
                 @endif
             @else
                 <!-- Validator / Super Admin Actions -->
-                @if((int)$pertanyaan->status === 2 && $pertanyaan->status_pembaruan !== \App\Models\Pertanyaan::STATUS_PEMBARUAN_PERLU)
+                @if(session('user.role') === 'validator' && $pertanyaan->is_pembaruan_menunggu_validasi)
+                    <a href="{{ route('validator.show', $pertanyaan->id) }}"
+                       class="inline-flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-2xl text-xs font-bold transition shadow-sm">
+                        <span>Tinjau Perbandingan Pembaruan</span>
+                    </a>
+                @endif
+
+                @if((int)$pertanyaan->status === \App\Models\Pertanyaan::DISETUJUI && $pertanyaan->status_pembaruan === null)
                     <button type="button" onclick="openModalMintaPembaruan()" 
                             class="inline-flex items-center gap-2 px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-2xl text-xs font-bold transition shadow-sm hover:shadow cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                         </svg>
-                        <span>Minta Pembaruan Kebijakan</span>
+                        <span>Minta Pembaruan</span>
                     </button>
                 @endif
 
                 @if(session('user.role') === 'super_admin')
-                    <a href="{{ $editRoute }}" 
-                       class="inline-flex items-center gap-2 px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-2xl text-xs font-bold transition">
-                        <span>Edit</span>
-                    </a>
-                    <form action="{{ $destroyRoute }}" method="POST" class="inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus pertanyaan ini?');">
-                        @csrf
-                        @method('DELETE')
-                        <button type="submit" 
-                                class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl text-xs font-bold transition cursor-pointer">
-                            <span>Hapus</span>
+                    @if((int)$pertanyaan->status === \App\Models\Pertanyaan::DISETUJUI)
+                        <a href="{{ route('superadmin.pertanyaan.perbaruiLangsungForm', $pertanyaan->id) }}"
+                           class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-2xl text-xs font-bold transition shadow-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                            </svg>
+                            <span>Perbarui Langsung</span>
+                        </a>
+                        <button type="button" onclick="openModalArsipkan()"
+                                class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-2xl text-xs font-bold transition cursor-pointer">
+                            <span>Arsipkan</span>
                         </button>
-                    </form>
+                    @elseif($pertanyaan->isArchived())
+                        <form action="{{ route('superadmin.pertanyaan.aktifkan', $pertanyaan->id) }}" method="POST" class="inline" onsubmit="return confirm('Aktifkan kembali pertanyaan ini agar tayang di halaman mahasiswa?');">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit"
+                                    class="inline-flex items-center gap-1.5 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-bold transition shadow-sm cursor-pointer">
+                                <span>Aktifkan Kembali</span>
+                            </button>
+                        </form>
+                    @else
+                        <a href="{{ $editRoute }}" 
+                           class="inline-flex items-center gap-2 px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-2xl text-xs font-bold transition">
+                            <span>Edit</span>
+                        </a>
+                    @endif
+
+                    @if($pertanyaan->canBeDeletedBySuperAdmin())
+                        <form action="{{ $destroyRoute }}" method="POST" class="inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus draf pertanyaan ini?');">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" 
+                                    class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-2xl text-xs font-bold transition cursor-pointer">
+                                <span>Hapus</span>
+                            </button>
+                        </form>
+                    @endif
                 @endif
             @endif
         </div>
     </div>
+
+    <!-- Flash Messages -->
+    @if (session('sukses'))
+        <div class="bg-emerald-50 border border-emerald-200 text-emerald-700 px-5 py-4 rounded-2xl text-xs sm:text-sm font-medium flex items-center gap-3 shadow-xs">
+            <svg class="w-5 h-5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>{{ session('sukses') }}</span>
+        </div>
+    @endif
+    @if (session('error'))
+        <div class="bg-rose-50 border border-rose-200 text-rose-700 px-5 py-4 rounded-2xl text-xs sm:text-sm font-medium flex items-center gap-3 shadow-xs">
+            <svg class="w-5 h-5 text-rose-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            <span>{{ session('error') }}</span>
+        </div>
+    @endif
+
+    @if($pertanyaan->isArchived())
+        <div class="bg-slate-100 border-2 border-slate-300 text-slate-800 p-5 rounded-3xl text-xs shadow-sm flex items-start gap-3.5">
+            <div class="w-9 h-9 rounded-xl bg-slate-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                </svg>
+            </div>
+            <div class="space-y-1 flex-1">
+                <p class="font-extrabold text-sm text-slate-900">Kebijakan Ini Telah Diarsipkan</p>
+                <p class="text-slate-700 leading-relaxed">
+                    Pertanyaan ini disembunyikan dari pencarian mahasiswa karena kebijakannya sudah tidak berlaku, namun tetap tersimpan sebagai arsip dokumentasi.
+                </p>
+                @if($pertanyaan->alasan_arsip)
+                    <p class="bg-white/80 p-2.5 rounded-xl border border-slate-200 text-slate-700 mt-1">
+                        <strong>Alasan Arsip:</strong> {{ $pertanyaan->alasan_arsip }}
+                    </p>
+                @endif
+                <p class="text-[11px] text-slate-500 pt-1">
+                    Diarsipkan oleh: <strong>{{ $pertanyaan->diarsipkanOlehUser->name ?? 'Super Admin' }}</strong>
+                    @if($pertanyaan->diarsipkan_pada)
+                        &bull; {{ $pertanyaan->diarsipkan_pada->isoFormat('D MMMM Y, HH:mm') }}
+                    @endif
+                </p>
+            </div>
+        </div>
+    @endif
 
     <!-- Judul Header -->
     <div class="mb-6">
@@ -190,10 +293,18 @@
 
             <hr class="border-gray-100">
 
-            <!-- Jawaban Terkini -->
+            <!-- Jawaban Terkini / Aktif Terbaru -->
             <div>
-                <span class="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-2">JAWABAN TERVERIFIKASI / TERKINI</span>
-                <div class="bg-gray-50/70 p-5 rounded-2xl border border-gray-100 text-gray-800 text-xs sm:text-sm font-medium leading-relaxed whitespace-pre-line">
+                <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+                    <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full {{ $pertanyaan->isArchived() ? 'bg-slate-400' : 'bg-emerald-500' }}"></span>
+                        {{ $pertanyaan->isArchived() ? 'JAWABAN TERAKHIR SEBELUM DIARSIPKAN' : 'JAWABAN AKTIF TERBARU (SEDANG BERLAKU)' }}
+                    </span>
+                    <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full {{ $pertanyaan->isArchived() ? 'bg-slate-100 text-slate-600 border border-slate-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
+                        Versi #{{ ($pertanyaan->riwayatJawaban ? $pertanyaan->riwayatJawaban->count() : 0) + 1 }} (Terbaru)
+                    </span>
+                </div>
+                <div class="bg-emerald-50/30 p-5 rounded-2xl border border-emerald-200/80 text-gray-800 text-xs sm:text-sm font-medium leading-relaxed whitespace-pre-line">
                     {{ $pertanyaan->isi_jawaban }}
                 </div>
             </div>
@@ -245,12 +356,18 @@
                         @foreach($pertanyaan->riwayatJawaban as $index => $riwayat)
                             <div class="p-4 sm:p-5 rounded-2xl border border-gray-100 bg-gray-50/60 shadow-2xs space-y-3">
                                 <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-gray-200/60">
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex items-center gap-2 flex-wrap">
                                         <span class="px-2.5 py-0.5 rounded-lg font-bold text-[11px] bg-[#741228] text-white">
-                                            Revisi #{{ $pertanyaan->riwayatJawaban->count() - $index }}
+                                            Versi Arsip #{{ $pertanyaan->riwayatJawaban->count() - $index }}
+                                        </span>
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border {{ $riwayat->jalur_pembaruan === \App\Models\RiwayatJawaban::JALUR_LANGSUNG_SUPERADMIN ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : ($riwayat->jalur_pembaruan === \App\Models\RiwayatJawaban::JALUR_TERSTRUKTUR_UNIT ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-gray-100 text-gray-600 border-gray-200') }}">
+                                            {{ $riwayat->jalur_label }}
                                         </span>
                                         <span class="text-xs text-gray-600 font-medium">
-                                            Diedit oleh <strong class="text-gray-900">{{ $riwayat->user->name ?? 'User' }}</strong>
+                                            Diperbarui oleh <strong class="text-gray-900">{{ $riwayat->user->name ?? 'User' }}</strong>
+                                            @if($riwayat->disetujuiOleh && (int)$riwayat->disetujui_oleh !== (int)$riwayat->user_id)
+                                                &bull; Disetujui oleh <strong class="text-gray-900">{{ $riwayat->disetujuiOleh->name }}</strong>
+                                            @endif
                                         </span>
                                     </div>
                                     <span class="text-gray-400 text-xs font-medium flex items-center gap-1">
@@ -259,13 +376,19 @@
                                     </span>
                                 </div>
 
+                                @if($riwayat->catatan_perubahan)
+                                    <div class="text-[11px] text-gray-700 bg-white px-3 py-2 rounded-xl border border-gray-200">
+                                        <strong>Catatan Kebijakan:</strong> {{ $riwayat->catatan_perubahan }}
+                                    </div>
+                                @endif
+
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                                    <!-- Jawaban Sebelumnya -->
+                                    <!-- Jawaban Lama (Yang Dulu Berlaku) -->
                                     <div class="p-3.5 bg-white rounded-xl border border-rose-100/90 shadow-2xs space-y-1.5">
                                         <div class="flex items-center justify-between">
                                             <span class="text-[11px] font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1">
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
-                                                Jawaban Sebelumnya
+                                                Jawaban Lama (Tersimpan Arsip)
                                             </span>
                                             <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-100">Sebelum</span>
                                         </div>
@@ -274,12 +397,12 @@
                                         </div>
                                     </div>
 
-                                    <!-- Jawaban Baru -->
+                                    <!-- Jawaban Pengganti Saat Itu -->
                                     <div class="p-3.5 bg-white rounded-xl border border-emerald-100/90 shadow-2xs space-y-1.5">
                                         <div class="flex items-center justify-between">
                                             <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider flex items-center gap-1">
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                                                Jawaban Baru
+                                                Jawaban Pengganti Saat Itu
                                             </span>
                                             <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 border border-emerald-100">Baru</span>
                                         </div>
@@ -327,6 +450,11 @@
                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
                         <span class="w-2 h-2 rounded-full bg-rose-500"></span>
                         Ditolak / Perlu Revisi
+                    </span>
+                @elseif((int)$pertanyaan->status === 4)
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+                        Diarsipkan
                     </span>
                 @else
                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-700 border border-gray-200">
@@ -438,6 +566,35 @@
         </div>
     </div>
 
+    <!-- Modal Arsipkan Kebijakan (Khusus Super Admin) -->
+    @if(session('user.role') === 'super_admin' && (int)$pertanyaan->status === \App\Models\Pertanyaan::DISETUJUI)
+    <div id="modalArsipkan" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl border border-gray-100 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-100">
+                <h3 class="text-base font-extrabold text-gray-900">Arsipkan Pertanyaan Kebijakan</h3>
+                <button type="button" onclick="closeModalArsipkan()" class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">✕</button>
+            </div>
+            <form action="{{ route('superadmin.pertanyaan.arsipkan', $pertanyaan->id) }}" method="POST" class="space-y-4">
+                @csrf
+                @method('PATCH')
+                <div>
+                    <label for="alasan_arsip" class="block text-xs font-bold text-gray-800 mb-1">
+                        Alasan Pengarsipan <span class="text-gray-400 font-normal">(Opsional)</span>
+                    </label>
+                    <textarea id="alasan_arsip" name="alasan_arsip" rows="3" placeholder="Contoh: Kebijakan sudah dicabut melalui SK Rektor terbaru..." class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-800 focus:bg-white focus:outline-none focus:border-[#741228] transition leading-relaxed"></textarea>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-700 font-medium leading-relaxed">
+                    Pertanyaan yang diarsipkan akan otomatis disembunyikan dari pencarian mahasiswa, tetapi riwayat jawaban lamanya tetap tersimpan sebagai arsip.
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModalArsipkan()" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100">Batal</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-700 hover:bg-slate-800 shadow-sm cursor-pointer">Ya, Arsipkan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
+
 </div>
 @endsection
 
@@ -450,6 +607,16 @@
 
     function closeModalMintaPembaruan() {
         const m = document.getElementById('modalMintaPembaruan');
+        if (m) m.classList.add('hidden');
+    }
+
+    function openModalArsipkan() {
+        const m = document.getElementById('modalArsipkan');
+        if (m) m.classList.remove('hidden');
+    }
+
+    function closeModalArsipkan() {
+        const m = document.getElementById('modalArsipkan');
         if (m) m.classList.add('hidden');
     }
 </script>

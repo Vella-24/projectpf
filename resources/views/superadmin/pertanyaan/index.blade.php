@@ -44,12 +44,37 @@
         </div>
     @endif
 
+    <!-- Ringkasan Status -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <a href="{{ route('superadmin.pertanyaan.index', ['status' => 2]) }}" class="bg-white rounded-2xl p-4 border border-gray-100 shadow-2xs hover:border-emerald-300 transition flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Tayang di Mahasiswa</p>
+                <p class="text-2xl font-extrabold text-emerald-700 mt-0.5">{{ $totalTayang ?? 0 }}</p>
+            </div>
+            <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm">✓</span>
+        </a>
+        <a href="{{ route('superadmin.pertanyaan.index', ['status' => 'perlu_pembaruan']) }}" class="bg-white rounded-2xl p-4 border border-gray-100 shadow-2xs hover:border-amber-300 transition flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Dalam Siklus Pembaruan</p>
+                <p class="text-2xl font-extrabold text-amber-700 mt-0.5">{{ $totalDalamPembaruan ?? 0 }}</p>
+            </div>
+            <span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-sm">↻</span>
+        </a>
+        <a href="{{ route('superadmin.pertanyaan.index', ['status' => 4]) }}" class="bg-white rounded-2xl p-4 border border-gray-100 shadow-2xs hover:border-slate-300 transition flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Diarsipkan (Non-Aktif)</p>
+                <p class="text-2xl font-extrabold text-slate-700 mt-0.5">{{ $totalDiarsipkan ?? 0 }}</p>
+            </div>
+            <span class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center font-bold text-sm">🗄</span>
+        </a>
+    </div>
+
     <!-- Filter & Pencarian Bar -->
     <div class="bg-white rounded-3xl p-4 sm:p-5 border border-gray-100 shadow-sm">
         <form action="{{ route('superadmin.pertanyaan.index') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
             
             <!-- Input Cari Kata Kunci -->
-            <div class="sm:col-span-5 relative">
+            <div class="sm:col-span-4 relative">
                 <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-gray-400">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -63,7 +88,7 @@
             </div>
 
             <!-- Dropdown Filter Kategori -->
-            <div class="sm:col-span-3">
+            <div class="sm:col-span-2">
                 <select name="kategori_id" 
                         class="w-full py-2.5 px-3 bg-gray-50/70 border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-700 font-medium focus:bg-white focus:outline-none focus:border-[#741228] transition cursor-pointer">
                     <option value="">Semua Kategori</option>
@@ -75,13 +100,29 @@
                 </select>
             </div>
 
+            <!-- Dropdown Filter Unit / Fakultas -->
+            <div class="sm:col-span-2">
+                <select name="fakultas" 
+                        class="w-full py-2.5 px-3 bg-gray-50/70 border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-700 font-medium focus:bg-white focus:outline-none focus:border-[#741228] transition cursor-pointer">
+                    <option value="semua">Semua Unit</option>
+                    <option value="umum" {{ request('fakultas') === 'umum' ? 'selected' : '' }}>Umum (Pusat)</option>
+                    @foreach($daftarFakultas as $kodeFak => $namaFak)
+                        <option value="{{ $kodeFak }}" {{ request('fakultas') == $kodeFak ? 'selected' : '' }}>
+                            {{ $namaFak }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
             <!-- Dropdown Filter Status -->
             <div class="sm:col-span-2">
                 <select name="status" 
                         class="w-full py-2.5 px-3 bg-gray-50/70 border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-700 font-medium focus:bg-white focus:outline-none focus:border-[#741228] transition cursor-pointer">
                     <option value="">Semua Status</option>
+                    <option value="2" {{ (string)request('status') === '2' || request('status') === 'disetujui' ? 'selected' : '' }}>Disetujui (Tayang)</option>
+                    <option value="perlu_pembaruan" {{ request('status') === 'perlu_pembaruan' ? 'selected' : '' }}>Perlu Pembaruan</option>
+                    <option value="4" {{ (string)request('status') === '4' || request('status') === 'diarsipkan' ? 'selected' : '' }}>Diarsipkan</option>
                     <option value="0" {{ (string)request('status') === '0' || request('status') === 'draft' ? 'selected' : '' }}>Draft</option>
-                    <option value="2" {{ (string)request('status') === '2' || request('status') === 'disetujui' ? 'selected' : '' }}>Disetujui</option>
                 </select>
             </div>
 
@@ -91,7 +132,7 @@
                         class="w-full py-2.5 px-3 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-xl text-xs font-bold transition text-center shadow-2xs">
                     Filter
                 </button>
-                @if(request()->hasAny(['q', 'kategori_id', 'status']))
+                @if(request()->hasAny(['q', 'kategori_id', 'status', 'fakultas']))
                 <a href="{{ route('superadmin.pertanyaan.index') }}" 
                    class="py-2.5 px-3 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-xl text-xs font-bold transition text-center" title="Reset Filter">
                     ✕
@@ -108,21 +149,21 @@
             <table class="w-full text-left text-sm text-gray-700">
                 <thead>
                     <tr class="border-b border-gray-100 bg-gray-50/70 text-[11px] font-extrabold uppercase tracking-wider text-gray-400">
-                        <th class="py-4 px-6 w-14 text-center">NO</th>
-                        <th class="py-4 px-6 min-w-[280px]">PERTANYAAN & JAWABAN</th>
-                        <th class="py-4 px-6">KATEGORI</th>
-                        <th class="py-4 px-6">PENULIS</th>
-                        <th class="py-4 px-6 text-center">STATUS</th>
-                        <th class="py-4 px-6 text-center w-36">AKSI</th>
+                        <th class="py-4 px-4 w-12 text-center">NO</th>
+                        <th class="py-4 px-5 min-w-[220px]">PERTANYAAN & JAWABAN</th>
+                        <th class="py-4 px-4 whitespace-nowrap">KATEGORI</th>
+                        <th class="py-4 px-4 whitespace-nowrap">PENULIS</th>
+                        <th class="py-4 px-4 text-center whitespace-nowrap">STATUS</th>
+                        <th class="py-4 px-5 text-right whitespace-nowrap">AKSI</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 font-medium text-xs sm:text-sm">
                     @forelse($pertanyaans as $index => $item)
                     <tr class="hover:bg-gray-50/60 transition">
-                        <td class="py-4 px-6 text-center text-gray-400 font-semibold">
+                        <td class="py-4 px-4 text-center text-gray-400 font-semibold">
                             {{ $pertanyaans->firstItem() + $index }}
                         </td>
-                        <td class="py-4 px-6">
+                        <td class="py-4 px-5">
                             <h4 class="font-bold text-gray-900 leading-snug line-clamp-1 mb-1">
                                 {{ $item->judul_pertanyaan }}
                             </h4>
@@ -137,7 +178,7 @@
                             </div>
                             @endif
                         </td>
-                        <td class="py-4 px-6">
+                        <td class="py-4 px-4 whitespace-nowrap">
                             <div class="flex flex-col gap-1 items-start">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-[#FFF5F6] text-[#741228] border border-rose-100">
                                     {{ $item->kategori->nama_kategori ?? 'Umum' }}
@@ -147,11 +188,11 @@
                                 </span>
                             </div>
                         </td>
-                        <td class="py-4 px-6">
+                        <td class="py-4 px-4 whitespace-nowrap">
                             <p class="font-bold text-gray-800 text-xs">{{ $item->user->name ?? 'Sistem' }}</p>
                             <p class="text-[11px] text-gray-400 capitalize">{{ str_replace('_', ' ', $item->user->role ?? 'User') }}</p>
                         </td>
-                        <td class="py-4 px-6 text-center">
+                        <td class="py-4 px-4 text-center whitespace-nowrap">
                             @if($item->is_perlu_pembaruan)
                                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300">
                                     <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
@@ -177,6 +218,11 @@
                                     <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                                     Ditolak / Perlu Revisi
                                 </span>
+                            @elseif((int)$item->status === \App\Models\Pertanyaan::DIARSIPKAN)
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                                    Diarsipkan
+                                </span>
                             @else
                                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -184,38 +230,67 @@
                                 </span>
                             @endif
                         </td>
-                        <td class="py-4 px-6 text-center">
-                            <div class="flex items-center justify-center gap-1.5">
+                        <td class="py-4 px-5 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center justify-end gap-1.5 flex-nowrap whitespace-nowrap">
                                 <a href="{{ route('pertanyaan.show', $item->id) }}" 
-                                   class="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition" 
+                                   class="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition whitespace-nowrap" 
                                    title="Lihat Detail & Riwayat Edit">
                                     Detail
                                 </a>
 
-                                @if((int)$item->status === 2 && !$item->status_pembaruan)
+                                @if((int)$item->status === \App\Models\Pertanyaan::DISETUJUI)
+                                    <a href="{{ route('superadmin.pertanyaan.perbaruiLangsungForm', $item->id) }}" 
+                                       class="px-2.5 py-1.5 rounded-lg bg-[#741228] hover:bg-[#5e0d1f] text-xs font-bold text-white transition shadow-2xs whitespace-nowrap" 
+                                       title="Jalur 1: Perbarui Langsung kebijakan mendesak (tanpa Validator)">
+                                        Perbarui Langsung
+                                    </a>
+
+                                    @if(!$item->status_pembaruan)
+                                        <button type="button" 
+                                                onclick="openModalMintaPembaruan({{ $item->id }})" 
+                                                class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800 hover:bg-amber-100 transition cursor-pointer whitespace-nowrap" 
+                                                title="Jalur 2: Minta Pembaruan Kebijakan ke Data Entry">
+                                            Minta Pembaruan
+                                        </button>
+                                    @endif
+
                                     <button type="button" 
-                                            onclick="openModalMintaPembaruan({{ $item->id }})" 
-                                            class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800 hover:bg-amber-100 transition cursor-pointer" 
-                                            title="Minta Pembaruan Kebijakan ke Data Entry">
-                                        Pembaruan
+                                            onclick="openModalArsipkan({{ $item->id }})" 
+                                            class="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-200 transition cursor-pointer whitespace-nowrap" 
+                                            title="Arsipkan kebijakan usang (sembunyikan dari mahasiswa)">
+                                        Arsipkan
                                     </button>
+                                @elseif((int)$item->status === \App\Models\Pertanyaan::DIARSIPKAN)
+                                    <form action="{{ route('superadmin.pertanyaan.aktifkan', $item->id) }}" method="POST" class="inline shrink-0"
+                                          onsubmit="return confirm('Aktifkan kembali pertanyaan ini agar tayang di pencarian mahasiswa?');">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit"
+                                                class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap"
+                                                title="Aktifkan kembali ke status Disetujui">
+                                            Aktifkan Kembali
+                                        </button>
+                                    </form>
+                                @else
+                                    <a href="{{ route('superadmin.pertanyaan.edit', $item->id) }}" 
+                                       class="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition whitespace-nowrap" 
+                                       title="Ubah Pertanyaan">
+                                        Edit
+                                    </a>
                                 @endif
 
-                                <a href="{{ route('superadmin.pertanyaan.edit', $item->id) }}" 
-                                   class="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition" 
-                                   title="Ubah Pertanyaan">
-                                    Edit
-                                </a>
-                                <form action="{{ route('superadmin.pertanyaan.destroy', $item->id) }}" method="POST" class="inline" 
-                                      onsubmit="return confirm('Apakah Anda yakin ingin menghapus pertanyaan ini? Tindakan ini tidak dapat dibatalkan.');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" 
-                                            class="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-100 text-xs font-bold text-rose-700 hover:bg-rose-100 transition" 
-                                            title="Hapus Pertanyaan">
-                                        Hapus
-                                    </button>
-                                </form>
+                                @if($item->canBeDeletedBySuperAdmin())
+                                    <form action="{{ route('superadmin.pertanyaan.destroy', $item->id) }}" method="POST" class="inline shrink-0" 
+                                          onsubmit="return confirm('Apakah Anda yakin ingin menghapus draf pertanyaan ini? Tindakan ini tidak dapat dibatalkan.');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" 
+                                                class="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-100 text-xs font-bold text-rose-700 hover:bg-rose-100 transition cursor-pointer whitespace-nowrap" 
+                                                title="Hapus Draf Pertanyaan">
+                                            Hapus
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
                         </td>
                     </tr>
@@ -289,6 +364,33 @@
         </div>
     </div>
 
+    <!-- Modal Arsipkan Kebijakan (Super Admin) -->
+    <div id="modalArsipkan" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl border border-gray-100 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-100">
+                <h3 class="text-base font-extrabold text-gray-900">Arsipkan Pertanyaan Kebijakan</h3>
+                <button type="button" onclick="closeModalArsipkan()" class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">✕</button>
+            </div>
+            <form id="formArsipkan" action="" method="POST" class="space-y-4">
+                @csrf
+                @method('PATCH')
+                <div>
+                    <label for="alasan_arsip" class="block text-xs font-bold text-gray-800 mb-1">
+                        Alasan Pengarsipan <span class="text-gray-400 font-normal">(Opsional)</span>
+                    </label>
+                    <textarea id="alasan_arsip" name="alasan_arsip" rows="3" placeholder="Contoh: Kebijakan sudah tidak berlaku mulai semester ini..." class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-800 focus:bg-white focus:outline-none focus:border-[#741228] transition leading-relaxed"></textarea>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-700 font-medium leading-relaxed">
+                    Pertanyaan akan disembunyikan dari pencarian mahasiswa, sementara isi dan riwayat jawabannya tetap tersimpan sebagai arsip.
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModalArsipkan()" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100">Batal</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-700 hover:bg-slate-800 shadow-sm cursor-pointer">Ya, Arsipkan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
 </div>
 @endsection
 
@@ -305,6 +407,20 @@
 
     function closeModalMintaPembaruan() {
         const m = document.getElementById('modalMintaPembaruan');
+        if (m) m.classList.add('hidden');
+    }
+
+    function openModalArsipkan(id) {
+        const form = document.getElementById('formArsipkan');
+        if (form) {
+            form.action = `/superadmin/pertanyaan/${id}/arsipkan`;
+        }
+        const m = document.getElementById('modalArsipkan');
+        if (m) m.classList.remove('hidden');
+    }
+
+    function closeModalArsipkan() {
+        const m = document.getElementById('modalArsipkan');
         if (m) m.classList.add('hidden');
     }
 </script>

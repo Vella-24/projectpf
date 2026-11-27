@@ -28,9 +28,16 @@
             <!-- Tombol Aksi Simpan Draf & Kirim Validasi -->
             <div class="flex items-center gap-3">
                 @if($pertanyaan->is_perlu_pembaruan)
+                    @if($pertanyaan->mode_penugasan === \App\Models\Pertanyaan::MODE_ANTREAN_UNIT && (int)$pertanyaan->pembaruan_ditangani_oleh === (int)session('user.id'))
+                        <button type="button"
+                                onclick="if(confirm('Lepaskan tugas ini kembali ke Antrean Bersama Unit?')) document.getElementById('form-lepas-pembaruan').submit();"
+                                class="px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-2xl text-xs font-bold transition shadow-sm cursor-pointer">
+                            Lepas Tugas
+                        </button>
+                    @endif
                     <button type="button" 
                             onclick="submitDenganStatus('menunggu_validasi')" 
-                            class="btn-submit-action inline-flex items-center gap-2 px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-2xl text-xs font-bold transition shadow-md hover:shadow-lg">
+                            class="btn-submit-action inline-flex items-center gap-2 px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-2xl text-xs font-bold transition shadow-md hover:shadow-lg cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                         </svg>
@@ -176,21 +183,32 @@
 
                 <!-- Pertanyaan * -->
                 <div>
-                    <label for="judul_pertanyaan" class="block text-xs font-bold text-gray-800 mb-1">
-                        Pertanyaan <span class="text-rose-500">*</span>
-                    </label>
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <label for="judul_pertanyaan" class="block text-xs font-bold text-gray-800">
+                            Pertanyaan <span class="text-rose-500">*</span>
+                        </label>
+                        @if($pertanyaan->is_perlu_pembaruan)
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600 border border-gray-200">
+                                <svg class="w-3 h-3 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                </svg>
+                                Terkunci pada Mode Pembaruan Kebijakan
+                            </span>
+                        @endif
+                    </div>
                     <p class="text-[11px] text-gray-400 mb-2">
-                        Tuliskan pertanyaan dengan bahasa yang biasa digunakan mahasiswa.
+                        {{ $pertanyaan->is_perlu_pembaruan ? 'Judul pertanyaan terkunci selama pembaruan kebijakan. Anda hanya dapat mengubah isi jawaban dan kata kunci (tag).' : 'Tuliskan pertanyaan dengan bahasa yang biasa digunakan mahasiswa.' }}
                     </p>
                     <input type="text" 
                            id="judul_pertanyaan" 
                            name="judul_pertanyaan" 
-                           value="{{ old('judul_pertanyaan', $pertanyaan->judul_pertanyaan) }}" 
+                           value="{{ $pertanyaan->is_perlu_pembaruan ? $pertanyaan->judul_pertanyaan : old('judul_pertanyaan', $pertanyaan->judul_pertanyaan) }}" 
                            placeholder="Contoh: Bagaimana cara mengajukan cuti kuliah?" 
-                           required 
+                           @if($pertanyaan->is_perlu_pembaruan) readonly disabled @else required @endif
                            autocomplete="off"
-                           class="w-full px-4 py-3 bg-white rounded-2xl border border-gray-200 text-xs sm:text-sm font-medium text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] transition shadow-sm">
+                           class="w-full px-4 py-3 {{ $pertanyaan->is_perlu_pembaruan ? 'bg-gray-100 text-gray-600 cursor-not-allowed' : 'bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228]' }} rounded-2xl border border-gray-200 text-xs sm:text-sm font-medium placeholder-gray-400 transition shadow-sm">
 
+                    @if(!$pertanyaan->is_perlu_pembaruan)
                     <!-- Peringatan Kemiripan Fuzzy (Levenshtein Distance) - BLOKIR INPUT DUPLIKAT -->
                     <div id="kemiripan-wrapper" class="hidden mt-3">
                         <div class="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs shadow-md transition-all">
@@ -221,6 +239,7 @@
                             </div>
                         </div>
                     </div>
+                    @endif
                 </div>
 
                 <!-- Grid Kategori & Target Sasaran Fakultas -->
@@ -230,17 +249,24 @@
                         <label for="kategori_id" class="block text-xs font-bold text-gray-800 mb-1">
                             Kategori <span class="text-rose-500">*</span>
                         </label>
-                        <select id="kategori_id" 
-                                name="kategori_id" 
-                                required 
-                                class="w-full px-4 py-3 bg-white rounded-2xl border border-gray-200 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] transition shadow-sm">
-                            <option value="">Pilih kategori</option>
-                            @foreach($kategoris as $kat)
-                                <option value="{{ $kat->id }}" {{ old('kategori_id', $pertanyaan->kategori_id) == $kat->id ? 'selected' : '' }}>
-                                    {{ $kat->nama_kategori }}
-                                </option>
-                            @endforeach
-                        </select>
+                        @if($pertanyaan->is_perlu_pembaruan)
+                            <div class="px-4 py-3 bg-gray-100 rounded-2xl border border-gray-200 text-xs sm:text-sm font-semibold text-gray-600 cursor-not-allowed flex items-center justify-between">
+                                <span>{{ $pertanyaan->kategori->nama_kategori ?? '-' }}</span>
+                                <span class="text-[10px] font-bold text-gray-500">Terkunci</span>
+                            </div>
+                        @else
+                            <select id="kategori_id" 
+                                    name="kategori_id" 
+                                    required 
+                                    class="w-full px-4 py-3 bg-white rounded-2xl border border-gray-200 text-xs sm:text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] transition shadow-sm">
+                                <option value="">Pilih kategori</option>
+                                @foreach($kategoris as $kat)
+                                    <option value="{{ $kat->id }}" {{ old('kategori_id', $pertanyaan->kategori_id) == $kat->id ? 'selected' : '' }}>
+                                        {{ $kat->nama_kategori }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        @endif
                     </div>
 
                     <!-- Target Sasaran Informasi (Fakultas Otomatis) -->
@@ -341,8 +367,11 @@
                     </p>
 
                     <!-- Chip Tag Container -->
+                    @php
+                        $tagValues = old('tags', ($pertanyaan->is_perlu_pembaruan && is_array($pertanyaan->draft_tags)) ? $pertanyaan->draft_tags : $pertanyaan->tags->pluck('nama_tag')->toArray());
+                    @endphp
                     <div id="daftar-tag" class="flex flex-wrap gap-2 min-h-[32px]">
-                        @foreach (old('tags', $pertanyaan->tags->pluck('nama_tag')->toArray()) as $namaTag)
+                        @foreach ($tagValues as $namaTag)
                             <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold bg-rose-50 text-[#741228] border border-rose-200/80 shadow-2xs">
                                 <span>{{ $namaTag }}</span>
                                 <button type="button" class="hapus-tag text-rose-400 hover:text-rose-700 text-sm leading-none">&times;</button>
@@ -360,24 +389,48 @@
                    class="px-5 py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-600 rounded-2xl text-xs font-bold transition text-center border border-gray-200">
                     Batal
                 </a>
-                <button type="button" 
-                        onclick="submitDenganStatus('draft')" 
-                        class="btn-submit-action px-5 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-2xl text-xs font-bold transition shadow-sm hover:shadow text-center">
-                    Simpan Draf
-                </button>
-                <button type="button" 
-                        onclick="submitDenganStatus('menunggu_validasi')" 
-                        class="btn-submit-action inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-2xl text-xs font-bold transition shadow-md hover:shadow-lg text-center">
-                    <span>Kirim untuk Validasi</span>
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                </button>
+                @if($pertanyaan->is_perlu_pembaruan)
+                    @if($pertanyaan->mode_penugasan === \App\Models\Pertanyaan::MODE_ANTREAN_UNIT && (int)$pertanyaan->pembaruan_ditangani_oleh === (int)session('user.id'))
+                        <button type="button"
+                                onclick="if(confirm('Lepaskan tugas ini kembali ke Antrean Bersama Unit?')) document.getElementById('form-lepas-pembaruan').submit();"
+                                class="px-5 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-2xl text-xs font-bold transition shadow-sm text-center cursor-pointer">
+                            Lepas Tugas
+                        </button>
+                    @endif
+                    <button type="button" 
+                            onclick="submitDenganStatus('menunggu_validasi')" 
+                            class="btn-submit-action inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-2xl text-xs font-bold transition shadow-md hover:shadow-lg text-center cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                        </svg>
+                        <span>Kirim Pembaruan ke Validator</span>
+                    </button>
+                @else
+                    <button type="button" 
+                            onclick="submitDenganStatus('draft')" 
+                            class="btn-submit-action px-5 py-2.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-2xl text-xs font-bold transition shadow-sm hover:shadow text-center">
+                        Simpan Draf
+                    </button>
+                    <button type="button" 
+                            onclick="submitDenganStatus('menunggu_validasi')" 
+                            class="btn-submit-action inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-2xl text-xs font-bold transition shadow-md hover:shadow-lg text-center">
+                        <span>Kirim untuk Validasi</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                        </svg>
+                    </button>
+                @endif
             </div>
 
         </div>
 
     </form>
+
+    @if($pertanyaan->is_perlu_pembaruan && $pertanyaan->mode_penugasan === \App\Models\Pertanyaan::MODE_ANTREAN_UNIT && (int)$pertanyaan->pembaruan_ditangani_oleh === (int)session('user.id'))
+        <form id="form-lepas-pembaruan" action="{{ route('pertanyaan.lepasPembaruan', $pertanyaan->id) }}" method="POST" class="hidden">
+            @csrf
+        </form>
+    @endif
 
 </div>
 @endsection
@@ -464,6 +517,7 @@
     // =========================================================================
     // FUZZY MATCHING (LEVENSHTEIN DISTANCE) - DETEKSI PERTANYAAN SERUPA REAL-TIME
     // =========================================================================
+    const isPolicyUpdateMode = @json($pertanyaan->is_perlu_pembaruan);
     const inputJudul = document.getElementById('judul_pertanyaan');
     const kemiripanWrapper = document.getElementById('kemiripan-wrapper');
     const daftarMirip = document.getElementById('daftar-pertanyaan-mirip');
@@ -472,6 +526,7 @@
     let timerDebounce = null;
     let adaKemiripanTerdeteksi = false;
 
+    if (inputJudul && !isPolicyUpdateMode) {
     inputJudul.addEventListener('input', function() {
         const query = this.value.trim();
 
@@ -490,6 +545,7 @@
             jalankanCekKemiripan(query);
         }, 450);
     });
+    }
 
     async function jalankanCekKemiripan(teks) {
         try {

@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Laravel\Scout\Searchable;
-use App\Models\Tag;
 
 class Pertanyaan extends Model
 {
@@ -16,10 +15,15 @@ class Pertanyaan extends Model
     public const MENUNGGU_VALIDASI = 1;
     public const DISETUJUI = 2;
     public const DITOLAK = 3;
+    public const DIARSIPKAN = 4;
 
     // Status Pembaruan Kebijakan Baru
     public const STATUS_PEMBARUAN_PERLU = 'perlu_pembaruan';
     public const STATUS_PEMBARUAN_MENUNGGU = 'menunggu_validasi';
+
+    // Mode Penugasan Jalur 2
+    public const MODE_PERSONAL = 'personal';
+    public const MODE_ANTREAN_UNIT = 'antrean_unit';
 
     protected $fillable = [
         'kategori_id',
@@ -29,18 +33,32 @@ class Pertanyaan extends Model
         'isi_jawaban',
         'status',
         'status_pembaruan',
+        'mode_penugasan',
+        'target_data_entry_id',
+        'pembaruan_ditangani_oleh',
+        'pembaruan_diambil_pada',
+        'pembaruan_diperbarui_oleh',
         'draft_jawaban',
+        'draft_tags',
         'catatan_pembaruan',
         'pembaruan_diminta_oleh',
         'pembaruan_diminta_pada',
         'catatan_validator',
         'validator_id',
         'review_diambil_pada',
+        'diarsipkan_oleh',
+        'diarsipkan_pada',
+        'alasan_arsip',
     ];
 
     // Status dibaca sebagai integer di database
     protected $casts = [
         'status' => 'integer',
+        'draft_tags' => 'array',
+        'pembaruan_diminta_pada' => 'datetime',
+        'pembaruan_diambil_pada' => 'datetime',
+        'review_diambil_pada' => 'datetime',
+        'diarsipkan_pada' => 'datetime',
     ];
 
     /**
@@ -53,6 +71,7 @@ class Pertanyaan extends Model
             self::MENUNGGU_VALIDASI => 'Menunggu Validasi',
             self::DISETUJUI => 'Disetujui',
             self::DITOLAK => 'Ditolak / Perlu Revisi',
+            self::DIARSIPKAN => 'Diarsipkan',
         ];
     }
 
@@ -74,6 +93,7 @@ class Pertanyaan extends Model
             'menunggu_validasi', 'menunggu' => self::MENUNGGU_VALIDASI,
             'disetujui' => self::DISETUJUI,
             'ditolak', 'revisi' => self::DITOLAK,
+            'diarsipkan', 'arsip' => self::DIARSIPKAN,
             default => null,
         };
     }
@@ -88,6 +108,7 @@ class Pertanyaan extends Model
             self::MENUNGGU_VALIDASI => 'Menunggu Validasi',
             self::DISETUJUI => 'Disetujui',
             self::DITOLAK => 'Ditolak / Perlu Revisi',
+            self::DIARSIPKAN => 'Diarsipkan',
             default => 'Draft',
         };
     }
@@ -122,7 +143,7 @@ class Pertanyaan extends Model
     }
 
     /**
-     * Relasi Pertanyaan dibuat oleh User (Data Entry)
+     * Relasi Pertanyaan dibuat oleh User (Data Entry / Super Admin)
      */
     public function user()
     {
@@ -147,7 +168,7 @@ class Pertanyaan extends Model
             'pertanyaan_id'
         );
     }
-    
+
     public function validator()
     {
         return $this->belongsTo(User::class, 'validator_id');
@@ -185,7 +206,8 @@ class Pertanyaan extends Model
     public function riwayatJawaban()
     {
         return $this->hasMany(RiwayatJawaban::class, 'pertanyaan_id')
-            ->orderBy('created_at', 'desc');
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc');
     }
 
     public function riwayatTerbaru()
@@ -199,23 +221,50 @@ class Pertanyaan extends Model
         return $this->belongsTo(User::class, 'pembaruan_diminta_oleh');
     }
 
+    public function targetDataEntry()
+    {
+        return $this->belongsTo(User::class, 'target_data_entry_id');
+    }
+
+    public function pembaruanDitanganiOlehUser()
+    {
+        return $this->belongsTo(User::class, 'pembaruan_ditangani_oleh');
+    }
+
+    public function pembaruanDiperbaruiOlehUser()
+    {
+        return $this->belongsTo(User::class, 'pembaruan_diperbarui_oleh');
+    }
+
+    public function diarsipkanOlehUser()
+    {
+        return $this->belongsTo(User::class, 'diarsipkan_oleh');
+    }
+
     public function notifikasis()
     {
         return $this->hasMany(Notifikasi::class, 'pertanyaan_id');
     }
 
+    public function isArchived(): bool
+    {
+        return (int) $this->status === self::DIARSIPKAN;
+    }
+
     /**
      * Memeriksa apakah pertanyaan terkunci dari edit oleh Data Entry.
      * Pertanyaan disetujui (2) terkunci KECUALI ada instruksi "perlu_pembaruan".
-     * Pertanyaan yang sedang menunggu validasi (1) juga terkunci.
+     * Pertanyaan menunggu validasi (1) dan diarsipkan (4) juga terkunci.
      */
     public function isLockedForDataEntry(): bool
     {
-        if ((int) $this->status === self::DISETUJUI) {
+        $st = (int) $this->status;
+
+        if ($st === self::DISETUJUI) {
             return $this->status_pembaruan !== self::STATUS_PEMBARUAN_PERLU;
         }
 
-        if ((int) $this->status === self::MENUNGGU_VALIDASI) {
+        if ($st === self::MENUNGGU_VALIDASI || $st === self::DIARSIPKAN) {
             return true;
         }
 
@@ -224,12 +273,20 @@ class Pertanyaan extends Model
 
     /**
      * Memeriksa apakah pertanyaan terkunci dari hapus oleh Data Entry.
-     * Pertanyaan yang sedang menunggu validasi atau sudah disetujui/tayang tidak boleh dihapus.
      */
     public function isLockedDeleteForDataEntry(): bool
     {
         $st = (int) $this->status;
-        return $st === self::DISETUJUI || $st === self::MENUNGGU_VALIDASI;
+        return in_array($st, [self::DISETUJUI, self::MENUNGGU_VALIDASI, self::DIARSIPKAN], true);
+    }
+
+    /**
+     * Memeriksa apakah pertanyaan boleh dihapus permanen oleh Super Admin.
+     * Hanya draf / belum terbit yang dapat dihapus; yang sudah disetujui atau diarsipkan wajib dipertahankan.
+     */
+    public function canBeDeletedBySuperAdmin(): bool
+    {
+        return in_array((int) $this->status, [self::DRAFT, self::DITOLAK], true);
     }
 
     public function getIsPerluPembaruanAttribute(): bool
@@ -240,5 +297,86 @@ class Pertanyaan extends Model
     public function getIsPembaruanMenungguValidasiAttribute(): bool
     {
         return $this->status_pembaruan === self::STATUS_PEMBARUAN_MENUNGGU;
+    }
+
+    /**
+     * Apakah tugas pembaruan masuk ke Antrean Bersama Unit.
+     */
+    public function isAntreanUnit(): bool
+    {
+        return $this->is_perlu_pembaruan && $this->mode_penugasan === self::MODE_ANTREAN_UNIT;
+    }
+
+    /**
+     * Cek apakah penangani tugas saat ini masih aktif di unit pertanyaan.
+     */
+    public function activeHandlerName(): ?string
+    {
+        $handler = $this->pembaruanDitanganiOlehUser;
+        if (!$handler) {
+            return null;
+        }
+
+        if (
+            $handler->role === 'data_entry'
+            && $handler->status === User::STATUS_AKTIF
+            && ($handler->unit ?? 'umum') === ($this->fakultas ?? 'umum')
+        ) {
+            return $handler->name;
+        }
+
+        return null;
+    }
+
+    /**
+     * Cek apakah pertanyaan pembaruan dapat diklaim oleh Data Entry dari Antrean Bersama Unit.
+     */
+    public function canBeClaimedForUpdateBy(int $userId, string $userUnit): bool
+    {
+        if ((int) $this->status !== self::DISETUJUI || !$this->is_perlu_pembaruan) {
+            return false;
+        }
+
+        if (($this->fakultas ?? 'umum') !== $userUnit) {
+            return false;
+        }
+
+        if ($this->mode_penugasan !== self::MODE_ANTREAN_UNIT) {
+            return false;
+        }
+
+        // Sudah diambil Data Entry aktif lain di unit yang sama
+        if ($this->pembaruan_ditangani_oleh !== null && (int) $this->pembaruan_ditangani_oleh !== $userId) {
+            return $this->activeHandlerName() === null;
+        }
+
+        return $this->pembaruan_ditangani_oleh === null;
+    }
+
+    /**
+     * Cek apakah Data Entry tertentu berhak membuka form edit & mengirim revisi Jalur 2.
+     */
+    public function canBeEditedForPolicyUpdateBy(int $userId, string $userUnit): bool
+    {
+        if ((int) $this->status !== self::DISETUJUI || !$this->is_perlu_pembaruan) {
+            return false;
+        }
+
+        if (($this->fakultas ?? 'umum') !== $userUnit) {
+            return false;
+        }
+
+        if ($this->mode_penugasan === self::MODE_PERSONAL) {
+            return $this->target_data_entry_id !== null
+                && (int) $this->target_data_entry_id === $userId;
+        }
+
+        if ($this->mode_penugasan === self::MODE_ANTREAN_UNIT) {
+            return $this->pembaruan_ditangani_oleh !== null
+                && (int) $this->pembaruan_ditangani_oleh === $userId;
+        }
+
+        // Fallback kompatibilitas data lama sebelum migrasi mode_penugasan
+        return !$this->user_id || (int) $this->user_id === $userId;
     }
 }

@@ -23,8 +23,14 @@ Route::prefix('staff')->middleware(CheckRole::class . ':data_entry')->group(func
     // Cek kemiripan pertanyaan (Fuzzy Matching Levenshtein Distance)
     Route::post('/pertanyaan/cek-kemiripan', [PertanyaanController::class, 'cekKemiripan'])->name('pertanyaan.cekKemiripan');
 
-    // CRUD Pertanyaan
-    Route::resource('pertanyaan', PertanyaanController::class)->except(['index']);
+    // CRUD Pertanyaan (khusus Data Entry)
+    Route::resource('pertanyaan', PertanyaanController::class)->except(['index', 'show']);
+
+    // Klaim & lepas tugas pembaruan kebijakan pada Antrean Bersama Unit
+    Route::post('/pertanyaan/{id}/ambil-pembaruan', [PertanyaanController::class, 'ambilPembaruan'])
+        ->name('pertanyaan.ambilPembaruan');
+    Route::post('/pertanyaan/{id}/lepas-pembaruan', [PertanyaanController::class, 'lepasPembaruan'])
+        ->name('pertanyaan.lepasPembaruan');
 
     // Daftar pertanyaan lanjutan
     Route::get('/pertanyaan-lanjutan', [PertanyaanLanjutanController::class, 'index'])->name('pertanyaanLanjutan.index');
@@ -52,9 +58,9 @@ Route::get('/logout', [LoginController::class, 'logout']);
 Route::get('/aktivasi/{token}', [ActivationController::class, 'show'])->name('activation.show');
 Route::post('/aktivasi/{token}', [ActivationController::class, 'activate'])->name('activation.activate');
 
-// Resource Route untuk CRUD Pertanyaan (FAQ)
-Route::resource('pertanyaan', PertanyaanController::class)
-    ->except(['index']);
+// Detail Pertanyaan (terisolasi unit untuk Data Entry & Validator, lintas unit untuk Super Admin)
+Route::get('/pertanyaan/{pertanyaan}', [PertanyaanController::class, 'show'])
+    ->name('pertanyaan.show');
 
 // Route Minta Pembaruan Kebijakan (Validator & Super Admin)
 Route::post('/pertanyaan/{id}/minta-pembaruan', [PertanyaanController::class, 'mintaPembaruan'])
@@ -85,12 +91,16 @@ Route::prefix('superadmin')->middleware(CheckRole::class . ':super_admin')->grou
     // Cek kemiripan pertanyaan (Fuzzy Matching Levenshtein Distance)
     Route::post('/pertanyaan/cek-kemiripan', [AdminController::class, 'cekKemiripan'])->name('superadmin.pertanyaan.cekKemiripan');
 
-    // Kelola Pertanyaan (Superadmin CRUD - pertanyaan disetujui / dipublikasikan)
+    // Kelola Pertanyaan (Superadmin CRUD - pertanyaan disetujui / dipublikasikan / diarsipkan)
     Route::get('/pertanyaan', [AdminController::class, 'pertanyaanIndex'])->name('superadmin.pertanyaan.index');
     Route::get('/pertanyaan/create', [AdminController::class, 'pertanyaanCreate'])->name('superadmin.pertanyaan.create');
     Route::post('/pertanyaan', [AdminController::class, 'pertanyaanStore'])->name('superadmin.pertanyaan.store');
     Route::get('/pertanyaan/{id}/edit', [AdminController::class, 'pertanyaanEdit'])->name('superadmin.pertanyaan.edit');
     Route::put('/pertanyaan/{id}', [AdminController::class, 'pertanyaanUpdate'])->name('superadmin.pertanyaan.update');
+    Route::get('/pertanyaan/{id}/perbarui-langsung', [AdminController::class, 'perbaruiLangsungForm'])->name('superadmin.pertanyaan.perbaruiLangsungForm');
+    Route::put('/pertanyaan/{id}/perbarui-langsung', [AdminController::class, 'perbaruiLangsungUpdate'])->name('superadmin.pertanyaan.perbaruiLangsung');
+    Route::patch('/pertanyaan/{id}/arsipkan', [AdminController::class, 'arsipkan'])->name('superadmin.pertanyaan.arsipkan');
+    Route::patch('/pertanyaan/{id}/aktifkan', [AdminController::class, 'aktifkanKembali'])->name('superadmin.pertanyaan.aktifkan');
     Route::delete('/pertanyaan/{id}', [AdminController::class, 'pertanyaanDestroy'])->name('superadmin.pertanyaan.destroy');
 
     // Pertanyaan Lanjutan Mahasiswa untuk Super Admin

@@ -25,25 +25,27 @@ class AppServiceProvider extends ServiceProvider
             if (session()->has('user.id')) {
                 $userId = session('user.id');
                 $userRole = session('user.role');
+                $userUnit = session('user.unit', 'umum');
 
-                $notifikasis = Notifikasi::where(function ($q) use ($userId, $userRole) {
+                $scopeQuery = function ($q) use ($userId, $userRole, $userUnit) {
                     $q->where('user_id', $userId)
-                      ->orWhere(function ($q2) use ($userRole) {
-                          $q2->whereNull('user_id')->where('role', $userRole);
+                      ->orWhere(function ($q2) use ($userRole, $userUnit) {
+                          $q2->whereNull('user_id')
+                             ->where('role', $userRole);
+                          if ($userRole !== 'super_admin') {
+                              $q2->where('unit', $userUnit);
+                          }
                       });
-                })
-                ->latest()
-                ->take(10)
-                ->get();
+                };
 
-                $unreadCount = Notifikasi::where(function ($q) use ($userId, $userRole) {
-                    $q->where('user_id', $userId)
-                      ->orWhere(function ($q2) use ($userRole) {
-                          $q2->whereNull('user_id')->where('role', $userRole);
-                      });
-                })
-                ->where('dibaca', false)
-                ->count();
+                $notifikasis = Notifikasi::where($scopeQuery)
+                    ->latest()
+                    ->take(10)
+                    ->get();
+
+                $unreadCount = Notifikasi::where($scopeQuery)
+                    ->where('dibaca', false)
+                    ->count();
 
                 $view->with('globalNotifikasis', $notifikasis)
                      ->with('globalUnreadNotifikasiCount', $unreadCount);

@@ -7,7 +7,9 @@ use App\Models\Pertanyaan;
 use App\Models\Tag;
 use App\Models\RiwayatJawaban;
 use App\Models\Notifikasi;
+use App\Services\PembaruanKebijakanService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PertanyaanController extends Controller
 {
@@ -21,11 +23,33 @@ class PertanyaanController extends Controller
         }
 
         $userUnit = session('user.unit', 'umum');
-        $userId = session('user.id');
+        $userId = (int) session('user.id');
 
-        $query = Pertanyaan::with(['kategori', 'user'])
+        $baseScope = function ($q) use ($userId) {
+            $q->where('user_id', $userId)
+              ->orWhere('target_data_entry_id', $userId)
+              ->orWhere('pembaruan_ditangani_oleh', $userId)
+              ->orWhere('pembaruan_diperbarui_oleh', $userId)
+              ->orWhere(function ($q2) {
+                  $q2->where('status', Pertanyaan::DISETUJUI)
+                     ->where('mode_penugasan', Pertanyaan::MODE_ANTREAN_UNIT)
+                     ->whereIn('status_pembaruan', [
+                         Pertanyaan::STATUS_PEMBARUAN_PERLU,
+                         Pertanyaan::STATUS_PEMBARUAN_MENUNGGU,
+                     ]);
+              });
+        };
+
+        $query = Pertanyaan::with([
+            'kategori',
+            'user',
+            'targetDataEntry',
+            'pembaruanDitanganiOlehUser',
+            'pembaruanDiperbaruiOlehUser',
+            'pembaruanDimintaOlehUser',
+        ])
             ->where('fakultas', $userUnit)
-            ->where('user_id', $userId)
+            ->where($baseScope)
             ->latest();
 
         // Filter berdasarkan kategori jika dipilih
@@ -36,11 +60,22 @@ class PertanyaanController extends Controller
         // Filter berdasarkan status jika dipilih
         if ($request->filled('status')) {
             if ($request->status === 'perlu_pembaruan') {
-                $query->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_PERLU);
+                $query->where('status', Pertanyaan::DISETUJUI)
+                      ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_PERLU);
             } else {
                 $normalizedStatus = Pertanyaan::normalizeStatus($request->status);
                 if ($normalizedStatus !== null) {
-                    $query->where('status', $normalizedStatus);
+                    if ($normalizedStatus === Pertanyaan::MENUNGGU_VALIDASI) {
+                        $query->where(function ($q) {
+                            $q->where('status', Pertanyaan::MENUNGGU_VALIDASI)
+                              ->orWhere(function ($q2) {
+                                  $q2->where('status', Pertanyaan::DISETUJUI)
+                                     ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_MENUNGGU);
+                              });
+                        });
+                    } else {
+                        $query->where('status', $normalizedStatus);
+                    }
                 }
             }
         }
@@ -69,11 +104,32 @@ class PertanyaanController extends Controller
         // Statistik PERSONAL (hanya pertanyaan yang diinput oleh akun ini)
         $queryStatPersonal = Pertanyaan::where('fakultas', $userUnit)->where('user_id', $userId);
         $totalSemua     = (clone $queryStatPersonal)->count();
-        $totalMenunggu  = (clone $queryStatPersonal)->where('status', 1)->count();
         $totalDisetujui = (clone $queryStatPersonal)->where('status', 2)->count();
         $totalDitolak   = (clone $queryStatPersonal)->where('status', 3)->count();
-        $totalPerluPembaruan = (clone $queryStatPersonal)
+
+        // Menunggu validasi mencakup pengajuan baru (status 1) dan pembaruan kebijakan yang dikirim ke Validator
+        $totalMenunggu = Pertanyaan::where('fakultas', $userUnit)
+            ->where($baseScope)
+            ->where(function ($q) {
+                $q->where('status', Pertanyaan::MENUNGGU_VALIDASI)
+                  ->orWhere(function ($q2) {
+                      $q2->where('status', Pertanyaan::DISETUJUI)
+                         ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_MENUNGGU);
+                  });
+            })
+            ->count();
+
+        $totalPerluPembaruan = Pertanyaan::where('fakultas', $userUnit)
+            ->where('status', Pertanyaan::DISETUJUI)
             ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_PERLU)
+            ->where($baseScope)
+            ->count();
+
+        $totalAntreanUnitBelumDiambil = Pertanyaan::where('fakultas', $userUnit)
+            ->where('status', Pertanyaan::DISETUJUI)
+            ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_PERLU)
+            ->where('mode_penugasan', Pertanyaan::MODE_ANTREAN_UNIT)
+            ->whereNull('pembaruan_ditangani_oleh')
             ->count();
 
         $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
@@ -86,6 +142,7 @@ class PertanyaanController extends Controller
             'totalDisetujui',
             'totalDitolak',
             'totalPerluPembaruan',
+            'totalAntreanUnitBelumDiambil',
             'totalUnitSemua',
             'totalUnitDisetujui',
             'userUnit',
@@ -98,6 +155,10 @@ class PertanyaanController extends Controller
      */
     public function create()
     {
+        if (session('user.role') !== 'data_entry') {
+            abort(403);
+        }
+
         $kategoris = Kategori::orderBy('nama_kategori')->get();
         $tags = Tag::orderBy('nama_tag')->get();
         $userUnit = session('user.unit', 'umum');
@@ -111,6 +172,9 @@ class PertanyaanController extends Controller
      */
     public function store(Request $request)
     {
+        if (session('user.role') !== 'data_entry') {
+            abort(403);
+        }
         // Normalisasi status jika dikirim sebagai string (draft / menunggu_validasi)
         $statusInput = $request->input('status');
         $normalizedStatus = Pertanyaan::normalizeStatus($statusInput);
@@ -187,9 +251,25 @@ class PertanyaanController extends Controller
      */
     public function show($id)
     {
-        $query = Pertanyaan::with(['kategori', 'user', 'tags', 'riwayatJawaban.user']);
+        $userRole = session('user.role');
+        if (!in_array($userRole, ['data_entry', 'validator', 'super_admin'], true)) {
+            return redirect('/login');
+        }
 
-        if (session('user.role') === 'data_entry') {
+        $query = Pertanyaan::with([
+            'kategori',
+            'user',
+            'tags',
+            'riwayatJawaban.user',
+            'riwayatJawaban.disetujuiOleh',
+            'targetDataEntry',
+            'pembaruanDitanganiOlehUser',
+            'pembaruanDiperbaruiOlehUser',
+            'pembaruanDimintaOlehUser',
+            'diarsipkanOlehUser',
+        ]);
+
+        if (in_array($userRole, ['data_entry', 'validator'], true)) {
             $userUnit = session('user.unit', 'umum');
             $query->where('fakultas', $userUnit);
         }
@@ -200,27 +280,152 @@ class PertanyaanController extends Controller
     }
 
     /**
+     * Mengambil tugas pembaruan kebijakan dari Antrean Bersama Unit secara atomik.
+     */
+    public function ambilPembaruan($id)
+    {
+        if (session('user.role') !== 'data_entry') {
+            abort(403);
+        }
+
+        $userId = (int) session('user.id');
+        $userUnit = session('user.unit', 'umum');
+
+        $hasil = DB::transaction(function () use ($id, $userId, $userUnit) {
+            $pertanyaan = Pertanyaan::where('id', $id)
+                ->where('fakultas', $userUnit)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((int) $pertanyaan->status !== Pertanyaan::DISETUJUI || !$pertanyaan->is_perlu_pembaruan) {
+                return ['status' => 'invalid_state', 'handler' => null];
+            }
+
+            if ($pertanyaan->mode_penugasan !== Pertanyaan::MODE_ANTREAN_UNIT) {
+                if ($pertanyaan->target_data_entry_id && (int) $pertanyaan->target_data_entry_id === $userId) {
+                    return ['status' => 'ok', 'handler' => null];
+                }
+                return ['status' => 'personal_locked', 'handler' => $pertanyaan->targetDataEntry?->name];
+            }
+
+            $activeHandler = $pertanyaan->activeHandlerName();
+            if ($pertanyaan->pembaruan_ditangani_oleh !== null && (int) $pertanyaan->pembaruan_ditangani_oleh !== $userId && $activeHandler !== null) {
+                return ['status' => 'already_taken', 'handler' => $activeHandler];
+            }
+
+            $pertanyaan->update([
+                'pembaruan_ditangani_oleh' => $userId,
+                'pembaruan_diambil_pada' => now(),
+            ]);
+
+            return ['status' => 'ok', 'handler' => null];
+        });
+
+        if ($hasil['status'] === 'already_taken') {
+            return redirect()->route('pertanyaan.index')
+                ->with('error', "Tugas pembaruan ini sudah diambil oleh {$hasil['handler']}.");
+        }
+
+        if ($hasil['status'] === 'personal_locked') {
+            $namaTarget = $hasil['handler'] ?? 'pembuat awal';
+            return redirect()->route('pertanyaan.index')
+                ->with('error', "Tugas pembaruan ini ditugaskan khusus kepada {$namaTarget}.");
+        }
+
+        if ($hasil['status'] !== 'ok') {
+            return redirect()->route('pertanyaan.index')
+                ->with('error', 'Tugas pembaruan sudah tidak tersedia atau telah dikirim ke Validator.');
+        }
+
+        return redirect()->route('pertanyaan.edit', $id)
+            ->with('sukses', 'Tugas pembaruan berhasil Anda ambil. Silakan perbarui jawaban dan tag sesuai arahan kebijakan.');
+    }
+
+    /**
+     * Melepaskan tugas pembaruan kembali ke Antrean Bersama Unit jika batal dikerjakan.
+     */
+    public function lepasPembaruan($id)
+    {
+        if (session('user.role') !== 'data_entry') {
+            abort(403);
+        }
+
+        $userId = (int) session('user.id');
+        $userUnit = session('user.unit', 'umum');
+
+        $released = DB::transaction(function () use ($id, $userId, $userUnit) {
+            $pertanyaan = Pertanyaan::where('id', $id)
+                ->where('fakultas', $userUnit)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (
+                (int) $pertanyaan->status !== Pertanyaan::DISETUJUI
+                || !$pertanyaan->is_perlu_pembaruan
+                || $pertanyaan->mode_penugasan !== Pertanyaan::MODE_ANTREAN_UNIT
+                || (int) $pertanyaan->pembaruan_ditangani_oleh !== $userId
+            ) {
+                return false;
+            }
+
+            $pertanyaan->update([
+                'pembaruan_ditangani_oleh' => null,
+                'pembaruan_diambil_pada' => null,
+            ]);
+
+            return true;
+        });
+
+        if (!$released) {
+            return redirect()->route('pertanyaan.index')
+                ->with('error', 'Tugas ini tidak dapat dilepaskan.');
+        }
+
+        return redirect()->route('pertanyaan.index', ['status' => 'perlu_pembaruan'])
+            ->with('sukses', 'Tugas pembaruan berhasil dikembalikan ke Antrean Bersama Unit.');
+    }
+
+    /**
      * Menampilkan formulir ubah pertanyaan
      */
     public function edit($id)
     {
+        if (session('user.role') !== 'data_entry') {
+            abort(403);
+        }
+
+        $userId = (int) session('user.id');
         $userUnit = session('user.unit', 'umum');
-        $pertanyaan = Pertanyaan::where('fakultas', $userUnit)->findOrFail($id);
+        $pertanyaan = Pertanyaan::with(['tags', 'kategori', 'user', 'targetDataEntry', 'pembaruanDitanganiOlehUser', 'pembaruanDimintaOlehUser'])
+            ->where('fakultas', $userUnit)
+            ->findOrFail($id);
         $kategoris = Kategori::orderBy('nama_kategori')->get();
         $tags = Tag::orderBy('nama_tag')->get();
         $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
-        $pertanyaan->load('tags');
 
         if ($pertanyaan->isLockedForDataEntry()) {
             return redirect()->route('pertanyaan.index')
                 ->with('error', 'Pertanyaan yang sudah disetujui dan tayang terkunci dan tidak dapat diedit tanpa adanya instruksi pembaruan dari Validator atau Super Admin.');
         }
 
-        // Jika instruksi pembaruan kebijakan aktif, pastikan hanya Data Entry yang menginput pertanyaan ini yang dapat mengeditnya
-        if ($pertanyaan->is_perlu_pembaruan && $pertanyaan->user_id && (int) $pertanyaan->user_id !== (int) session('user.id')) {
-            $namaPenginput = $pertanyaan->user?->name ?? 'Data Entry penginput';
-            return redirect()->route('pertanyaan.index')
-                ->with('error', "Pembaruan kebijakan untuk pertanyaan ini ditugaskan khusus kepada penginput aslinya ({$namaPenginput}).");
+        if ($pertanyaan->is_perlu_pembaruan) {
+            if (!$pertanyaan->canBeEditedForPolicyUpdateBy($userId, $userUnit)) {
+                if ($pertanyaan->mode_penugasan === Pertanyaan::MODE_ANTREAN_UNIT) {
+                    $handlerName = $pertanyaan->activeHandlerName();
+                    if ($handlerName) {
+                        return redirect()->route('pertanyaan.index')
+                            ->with('error', "Tugas pembaruan ini sudah diambil oleh {$handlerName}.");
+                    }
+                    return redirect()->route('pertanyaan.index', ['status' => 'perlu_pembaruan'])
+                        ->with('error', 'Silakan tekan tombol "Ambil & Perbarui" terlebih dahulu pada Antrean Bersama Unit sebelum menyunting jawaban.');
+                }
+
+                $namaTarget = $pertanyaan->targetDataEntry?->name ?? $pertanyaan->user?->name ?? 'Data Entry pembuat awal';
+                return redirect()->route('pertanyaan.index')
+                    ->with('error', "Pembaruan kebijakan untuk pertanyaan ini ditugaskan khusus kepada {$namaTarget}.");
+            }
+        } elseif ((int) $pertanyaan->user_id !== $userId) {
+            abort(403, 'Anda tidak memiliki akses mengubah draf milik pengguna lain.');
         }
 
         return view('pertanyaan.edit', compact('pertanyaan', 'kategoris', 'tags', 'userUnit', 'namaUserUnit'));
@@ -229,8 +434,13 @@ class PertanyaanController extends Controller
     /**
      * Memperbarui data pertanyaan di database
      */
-    public function update(Request $request, $id)
+    public function update(Request $request, $id, PembaruanKebijakanService $service)
     {
+        if (session('user.role') !== 'data_entry') {
+            abort(403);
+        }
+
+        $userId = (int) session('user.id');
         $userUnit = session('user.unit', 'umum');
         $pertanyaan = Pertanyaan::where('fakultas', $userUnit)->findOrFail($id);
 
@@ -239,11 +449,77 @@ class PertanyaanController extends Controller
                 ->with('error', 'Pertanyaan terkunci dan tidak dapat diubah.');
         }
 
-        // Jika instruksi pembaruan kebijakan aktif, pastikan hanya Data Entry yang menginput pertanyaan ini yang dapat memperbarui
-        if ($pertanyaan->is_perlu_pembaruan && $pertanyaan->user_id && (int) $pertanyaan->user_id !== (int) session('user.id')) {
-            $namaPenginput = $pertanyaan->user?->name ?? 'Data Entry penginput';
+        // JIKA INI MERUPAKAN PEMBARUAN KEBIJAKAN BARU (JALUR 2: STATUS_PEMBARUAN_PERLU)
+        // Judul & kategori terkunci; Data Entry hanya dapat mengubah isi jawaban & tag.
+        if ($pertanyaan->is_perlu_pembaruan) {
+            if (!$pertanyaan->canBeEditedForPolicyUpdateBy($userId, $userUnit)) {
+                $handlerName = $pertanyaan->activeHandlerName();
+                $pesanError = $handlerName
+                    ? "Tugas pembaruan ini sudah diambil oleh {$handlerName}."
+                    : 'Anda belum mengambil tugas pembaruan ini atau tugas ditugaskan ke Data Entry lain.';
+                return redirect()->route('pertanyaan.index')->with('error', $pesanError);
+            }
+
+            $validated = $request->validate([
+                'isi_jawaban' => 'required|string',
+                'tags' => 'nullable|array',
+                'tags.*' => 'string|max:100',
+            ], [
+                'isi_jawaban.required' => 'Isi jawaban resmi wajib diisi.',
+            ]);
+
+            $normalizedTags = $service->normalisasiDaftarTag($validated['tags'] ?? []);
+
+            $saved = DB::transaction(function () use ($id, $userId, $userUnit, $validated, $normalizedTags, $service) {
+                $locked = Pertanyaan::where('fakultas', $userUnit)
+                    ->lockForUpdate()
+                    ->findOrFail($id);
+
+                if (
+                    (int) $locked->status !== Pertanyaan::DISETUJUI
+                    || !$locked->is_perlu_pembaruan
+                    || !$locked->canBeEditedForPolicyUpdateBy($userId, $userUnit)
+                ) {
+                    return false;
+                }
+
+                // 1. Simpan jawaban baru ke draft_jawaban dan tag usulan ke draft_tags
+                // 2. Jawaban lama TETAP berada di isi_jawaban agar tetap tayang di halaman mahasiswa
+                // 3. status_pembaruan diubah menjadi STATUS_PEMBARUAN_MENUNGGU sehingga edit terkunci kembali
+                // 4. validator_id lama di-reset agar Validator unit dapat mengklaim review siklus baru
+                $locked->update([
+                    'draft_jawaban' => $validated['isi_jawaban'],
+                    'draft_tags' => $normalizedTags,
+                    'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_MENUNGGU,
+                    'pembaruan_diperbarui_oleh' => $userId,
+                    'validator_id' => null,
+                    'review_diambil_pada' => null,
+                ]);
+
+                $service->selesaikanNotifikasiPembaruan($locked->id, ['perlu_pembaruan', 'pembaruan_ditolak']);
+
+                $service->kirimNotifikasiValidatorUnit(
+                    $locked,
+                    'pembaruan_menunggu',
+                    'Pembaruan Jawaban Menunggu Validasi',
+                    "Data Entry telah mengirimkan usulan pembaruan jawaban untuk \"{$locked->judul_pertanyaan}\" sesuai arahan kebijakan baru. Silakan periksa perbandingannya.",
+                    route('validator.index', ['status' => 'pembaruan'])
+                );
+
+                return true;
+            });
+
+            if (!$saved) {
+                return redirect()->route('pertanyaan.index')
+                    ->with('error', 'Tugas pembaruan ini sudah dikirimkan atau diperbarui sebelumnya.');
+            }
+
             return redirect()->route('pertanyaan.index')
-                ->with('error', "Pembaruan kebijakan untuk pertanyaan ini ditugaskan khusus kepada penginput aslinya ({$namaPenginput}).");
+                ->with('sukses', 'Pembaruan jawaban berhasil dikirim ke Validator! Selama proses pemeriksaan, pertanyaan terkunci kembali dan jawaban lama tetap aktif tayang di halaman mahasiswa.');
+        }
+
+        if ((int) $pertanyaan->user_id !== $userId) {
+            abort(403, 'Anda tidak memiliki akses mengubah draf milik pengguna lain.');
         }
 
         $jawabanLama = $pertanyaan->isi_jawaban;
@@ -259,7 +535,7 @@ class PertanyaanController extends Controller
             'kategori_id' => 'required|exists:kategoris,id',
             'judul_pertanyaan' => 'required|string|max:1000',
             'isi_jawaban' => 'required|string',
-            'status' => 'required|integer|in:0,1,2,3',
+            'status' => 'required|integer|in:0,1',
             'tags' => 'nullable|array',
             'tags.*' => 'string|max:100',
         ], [
@@ -284,73 +560,9 @@ class PertanyaanController extends Controller
         $daftarTag = $validated['tags'] ?? [];
         unset($validated['tags']);
 
-        $tagLama = $pertanyaan->tags()->pluck('tags.id')->toArray();
-
-        // JIKA INI MERUPAKAN PEMBARUAN KEBIJAKAN BARU (STATUS_PEMBARUAN_PERLU)
-        if ($pertanyaan->is_perlu_pembaruan) {
-            // 1. Simpan jawaban baru ke draft_jawaban
-            // 2. Jawaban lama TETAP berada di isi_jawaban agar tetap tayang di halaman mahasiswa
-            // 3. Status utama TETAP DISETUJUI (2) agar pertanyaan tetap tayang
-            // 4. status_pembaruan diubah menjadi STATUS_PEMBARUAN_MENUNGGU sehingga tombol edit terkunci kembali untuk Data Entry
-            $pertanyaan->update([
-                'kategori_id' => $validated['kategori_id'],
-                'judul_pertanyaan' => $validated['judul_pertanyaan'],
-                'draft_jawaban' => $validated['isi_jawaban'],
-                'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_MENUNGGU,
-                'status' => Pertanyaan::DISETUJUI,
-                'fakultas' => $userUnit,
-            ]);
-
-            // Hubungkan pertanyaan dengan tag yang dipilih
-            $idTags = [];
-            foreach ($daftarTag as $namaTag) {
-                $namaTag = strtolower(trim($namaTag));
-                if ($namaTag === '') continue;
-                $tag = Tag::firstOrCreate(['nama_tag' => $namaTag]);
-                $idTags[] = $tag->id;
-            }
-            $idTags = array_unique($idTags);
-            $pertanyaan->tags()->sync($idTags);
-
-            $tagDihapus = array_diff($tagLama, $idTags);
-            foreach ($tagDihapus as $idTag) {
-                $tag = Tag::find($idTag);
-                if ($tag && $tag->pertanyaans()->count() === 0) {
-                    $tag->delete();
-                }
-            }
-
-            // Kirim notifikasi ke Validator unit terkait
-            $targetValidators = \App\Models\User::where('unit', $userUnit)
-                ->where('role', 'validator')
-                ->pluck('id');
-
-            if ($targetValidators->isEmpty()) {
-                Notifikasi::create([
-                    'user_id' => null,
-                    'role' => 'validator',
-                    'pertanyaan_id' => $pertanyaan->id,
-                    'tipe' => 'pembaruan_menunggu',
-                    'judul' => 'Pembaruan Jawaban Menunggu Validasi',
-                    'pesan' => "Data Entry telah mengirimkan pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" sesuai arahan kebijakan baru. Silakan periksa perbandingannya.",
-                    'link' => route('validator.index', ['status' => 'pembaruan']),
-                ]);
-            } else {
-                foreach ($targetValidators as $vId) {
-                    Notifikasi::create([
-                        'user_id' => $vId,
-                        'role' => 'validator',
-                        'pertanyaan_id' => $pertanyaan->id,
-                        'tipe' => 'pembaruan_menunggu',
-                        'judul' => 'Pembaruan Jawaban Menunggu Validasi',
-                        'pesan' => "Data Entry telah mengirimkan pembaruan jawaban untuk \"{$pertanyaan->judul_pertanyaan}\" sesuai arahan kebijakan baru. Silakan periksa perbandingannya.",
-                        'link' => route('validator.index', ['status' => 'pembaruan']),
-                    ]);
-                }
-            }
-
-            return redirect()->route('pertanyaan.index')
-                ->with('sukses', 'Pembaruan jawaban berhasil dikirim ke Validator! Selama proses pemeriksaan, pertanyaan terkunci kembali dan jawaban lama tetap aktif tayang di halaman mahasiswa.');
+        if ((int) $validated['status'] === Pertanyaan::MENUNGGU_VALIDASI) {
+            $validated['validator_id'] = null;
+            $validated['review_diambil_pada'] = null;
         }
 
         $pertanyaan->update($validated);
@@ -360,46 +572,17 @@ class PertanyaanController extends Controller
                 'pertanyaan_id' => $pertanyaan->id,
                 'jawaban_lama' => $jawabanLama,
                 'jawaban_baru' => $validated['isi_jawaban'],
-                'user_id' => session('user.id') ?? auth()->id(),
+                'jalur_pembaruan' => RiwayatJawaban::JALUR_REVISI_AWAL,
+                'user_id' => $userId,
             ]);
         }
-       
-        $idTags = [];
 
-        foreach ($daftarTag as $namaTag) {
-            $namaTag = strtolower(trim($namaTag));
+        $service->sinkronkanTags($pertanyaan, $daftarTag);
 
-            if ($namaTag === '') {
-                continue;
-            }
-
-            $tag = Tag::firstOrCreate([
-                'nama_tag' => $namaTag,
-            ]);
-
-            $idTags[] = $tag->id;
-        }
-
-        $idTags = array_unique($idTags);
-
-        //ini bwat hubungkan pertanyaan dengan tag yang dipilih
-        $pertanyaan->tags()->sync($idTags);
         try {
             $pertanyaan->searchable();
         } catch (\Throwable $e) {
             // Meilisearch offline, update database tetap berhasil
-        }
-
-        //ini bwat klo cari tag lama yang sudah dilepas dari pertanyaan ini
-        $tagDihapus = array_diff($tagLama, $idTags);
-
-        foreach ($tagDihapus as $idTag) {
-            $tag = Tag::find($idTag);
-
-            //ini hapus tag dari tabel tags hanya jika tidak dipakai pertanyaan lain
-            if ($tag && $tag->pertanyaans()->count() === 0) {
-                $tag->delete();
-            }
         }
 
         return redirect()->route('pertanyaan.index')->with('sukses', 'Data pertanyaan berhasil diperbarui!');
@@ -410,12 +593,21 @@ class PertanyaanController extends Controller
      */
     public function destroy($id)
     {
+        if (session('user.role') !== 'data_entry') {
+            abort(403);
+        }
+
+        $userId = (int) session('user.id');
         $userUnit = session('user.unit', 'umum');
         $pertanyaan = Pertanyaan::where('fakultas', $userUnit)->findOrFail($id);
 
+        if ((int) $pertanyaan->user_id !== $userId) {
+            abort(403, 'Anda tidak dapat menghapus pertanyaan milik pengguna lain.');
+        }
+
         if ($pertanyaan->isLockedDeleteForDataEntry()) {
             return redirect()->route('pertanyaan.index')
-                ->with('error', 'Pertanyaan yang sedang menunggu validasi atau sudah disetujui tidak dapat dihapus oleh Data Entry.');
+                ->with('error', 'Pertanyaan yang sedang menunggu validasi, sudah disetujui, atau diarsipkan tidak dapat dihapus oleh Data Entry.');
         }
 
         //simpen id tag yg digunakan pertanyaan ini
@@ -437,16 +629,14 @@ class PertanyaanController extends Controller
     }
 
     /**
-     * Meminta pembaruan jawaban atas kebijakan baru (oleh Validator atau Super Admin)
+     * Meminta pembaruan jawaban atas kebijakan baru (oleh Validator unit terkait atau Super Admin)
      */
-    public function mintaPembaruan(Request $request, $id)
+    public function mintaPembaruan(Request $request, $id, PembaruanKebijakanService $service)
     {
         $userRole = session('user.role');
         if (!in_array($userRole, ['validator', 'super_admin'], true)) {
             abort(403, 'Hanya Validator atau Super Admin yang dapat meminta pembaruan jawaban.');
         }
-
-        $pertanyaan = Pertanyaan::findOrFail($id);
 
         $validated = $request->validate([
             'catatan_pembaruan' => 'required|string|max:1000',
@@ -454,47 +644,84 @@ class PertanyaanController extends Controller
             'catatan_pembaruan.required' => 'Catatan arahan pembaruan kebijakan wajib diisi.',
         ]);
 
-        $pertanyaan->update([
-            'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_PERLU,
-            'catatan_pembaruan' => $validated['catatan_pembaruan'],
-            'pembaruan_diminta_oleh' => session('user.id'),
-            'pembaruan_diminta_pada' => now(),
-        ]);
+        $userUnit = session('user.unit', 'umum');
 
-        // Buat notifikasi KHUSUS untuk Data Entry yang menginput pertanyaan ini
-        $targetUserId = $pertanyaan->user_id;
+        $hasil = DB::transaction(function () use ($id, $userRole, $userUnit, $validated, $service) {
+            $query = Pertanyaan::where('id', $id)->lockForUpdate();
 
-        // Fallback jika pertanyaan lama belum tercatat user_id-nya
-        if (!$targetUserId) {
-            $targetUserId = \App\Models\User::where('unit', $pertanyaan->fakultas)
-                ->where('role', 'data_entry')
-                ->value('id');
+            // Isolasi unit penuh untuk Validator
+            if ($userRole === 'validator') {
+                $query->where('fakultas', $userUnit);
+            }
+
+            $pertanyaan = $query->firstOrFail();
+
+            if ((int) $pertanyaan->status !== Pertanyaan::DISETUJUI) {
+                return ['status' => 'not_published'];
+            }
+
+            if ($pertanyaan->status_pembaruan !== null) {
+                return ['status' => 'already_in_progress'];
+            }
+
+            $routing = $service->tentukanPenerimaPembaruan($pertanyaan);
+
+            $pertanyaan->update([
+                'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_PERLU,
+                'mode_penugasan' => $routing['mode'],
+                'target_data_entry_id' => $routing['target_user_id'],
+                'pembaruan_ditangani_oleh' => null,
+                'pembaruan_diambil_pada' => null,
+                'pembaruan_diperbarui_oleh' => null,
+                'draft_jawaban' => null,
+                'draft_tags' => null,
+                'catatan_pembaruan' => $validated['catatan_pembaruan'],
+                'pembaruan_diminta_oleh' => session('user.id'),
+                'pembaruan_diminta_pada' => now(),
+                'validator_id' => null,
+                'review_diambil_pada' => null,
+            ]);
+
+            $isPersonal = $routing['mode'] === Pertanyaan::MODE_PERSONAL;
+            $judulNotif = $isPersonal
+                ? 'Perlu Pembaruan Kebijakan Baru'
+                : 'Perlu Pembaruan (Antrean Bersama Unit)';
+            $pesanNotif = $isPersonal
+                ? "Pertanyaan \"{$pertanyaan->judul_pertanyaan}\" yang Anda buat memerlukan pembaruan kebijakan baru. Arahan: {$validated['catatan_pembaruan']}"
+                : "Pertanyaan unit \"{$pertanyaan->judul_pertanyaan}\" masuk ke Antrean Bersama Unit untuk pembaruan kebijakan baru. Arahan: {$validated['catatan_pembaruan']}";
+            $linkNotif = $isPersonal
+                ? route('pertanyaan.edit', $pertanyaan->id)
+                : route('pertanyaan.index', ['status' => 'perlu_pembaruan']);
+
+            $service->kirimNotifikasiDataEntry(
+                $pertanyaan,
+                $routing['recipients'],
+                'perlu_pembaruan',
+                $judulNotif,
+                $pesanNotif,
+                $linkNotif
+            );
+
+            return [
+                'status' => 'ok',
+                'mode' => $routing['mode'],
+                'recipient_name' => $isPersonal ? ($routing['recipients']->first()?->name ?? 'Data Entry pembuat awal') : null,
+            ];
+        });
+
+        if ($hasil['status'] === 'not_published') {
+            return back()->with('error', 'Permintaan pembaruan hanya dapat dilakukan pada pertanyaan berstatus Disetujui & sedang tayang.');
         }
 
-        if ($targetUserId) {
-            Notifikasi::create([
-                'user_id' => $targetUserId,
-                'role' => null, // Khusus untuk user_id tersebut (bukan broadcast ke semua data entry)
-                'pertanyaan_id' => $pertanyaan->id,
-                'tipe' => 'perlu_pembaruan',
-                'judul' => 'Perlu Pembaruan Kebijakan Baru',
-                'pesan' => "Pertanyaan \"{$pertanyaan->judul_pertanyaan}\" yang Anda input memerlukan pembaruan jawaban kebijakan baru. Arahan: {$validated['catatan_pembaruan']}",
-                'link' => route('pertanyaan.edit', $pertanyaan->id),
-            ]);
-        } else {
-            // Jika tidak ada data entry spesifik di unit tersebut, simpan sebagai role fallback
-            Notifikasi::create([
-                'user_id' => null,
-                'role' => 'data_entry',
-                'pertanyaan_id' => $pertanyaan->id,
-                'tipe' => 'perlu_pembaruan',
-                'judul' => 'Perlu Pembaruan Kebijakan Baru',
-                'pesan' => "Pertanyaan \"{$pertanyaan->judul_pertanyaan}\" memerlukan pembaruan jawaban kebijakan baru. Arahan: {$validated['catatan_pembaruan']}",
-                'link' => route('pertanyaan.edit', $pertanyaan->id),
-            ]);
+        if ($hasil['status'] === 'already_in_progress') {
+            return back()->with('error', 'Pertanyaan ini sudah memiliki instruksi pembaruan yang sedang berjalan.');
         }
 
-        return back()->with('sukses', 'Permintaan pembaruan jawaban berhasil dikirim ke Data Entry. Akses edit pertanyaan telah dibuka untuk Data Entry sementara jawaban lama tetap tayang di halaman mahasiswa.');
+        $infoTarget = $hasil['mode'] === Pertanyaan::MODE_PERSONAL
+            ? "dikirimkan khusus kepada pembuat awalnya ({$hasil['recipient_name']})"
+            : 'dimasukkan ke Antrean Bersama Unit untuk seluruh staf Data Entry aktif di unit terkait';
+
+        return back()->with('sukses', "Permintaan pembaruan jawaban berhasil {$infoTarget}. Jawaban lama tetap tayang di halaman mahasiswa hingga pembaruan disetujui.");
     }
 
     /**
@@ -502,7 +729,27 @@ class PertanyaanController extends Controller
      */
     public function bacaNotifikasi($id)
     {
+        if (!session()->has('user.id')) {
+            return redirect('/login');
+        }
+
+        $userId = (int) session('user.id');
+        $userRole = session('user.role');
+        $userUnit = session('user.unit', 'umum');
+
         $notifikasi = Notifikasi::findOrFail($id);
+
+        $isOwned = (int) $notifikasi->user_id === $userId
+            || (
+                $notifikasi->user_id === null
+                && $notifikasi->role === $userRole
+                && ($userRole === 'super_admin' || $notifikasi->unit === $userUnit)
+            );
+
+        if (!$isOwned) {
+            abort(403);
+        }
+
         $notifikasi->update(['dibaca' => true]);
 
         if ($notifikasi->link) {
@@ -517,13 +764,21 @@ class PertanyaanController extends Controller
      */
     public function bacaSemuaNotifikasi()
     {
+        if (!session()->has('user.id')) {
+            return redirect('/login');
+        }
+
         $userId = session('user.id');
         $userRole = session('user.role');
+        $userUnit = session('user.unit', 'umum');
 
-        Notifikasi::where(function ($q) use ($userId, $userRole) {
+        Notifikasi::where(function ($q) use ($userId, $userRole, $userUnit) {
             $q->where('user_id', $userId)
-              ->orWhere(function ($q2) use ($userRole) {
+              ->orWhere(function ($q2) use ($userRole, $userUnit) {
                   $q2->whereNull('user_id')->where('role', $userRole);
+                  if ($userRole !== 'super_admin') {
+                      $q2->where('unit', $userUnit);
+                  }
               });
         })
         ->where('dibaca', false)

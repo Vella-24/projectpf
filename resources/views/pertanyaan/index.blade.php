@@ -64,7 +64,12 @@
                         {{ $totalPerluPembaruan }} Pertanyaan Memerlukan Pembaruan Jawaban (Kebijakan Baru)
                     </h3>
                     <p class="text-xs text-amber-800 font-medium mt-0.5">
-                        Validator atau Super Admin meminta penyesuaian jawaban kebijakan baru. Tombol edit terbuka khusus untuk Anda, sementara jawaban lama tetap tayang di mahasiswa.
+                        Validator atau Super Admin meminta penyesuaian jawaban kebijakan baru.
+                        @if(($totalAntreanUnitBelumDiambil ?? 0) > 0)
+                            Terdapat <strong>{{ $totalAntreanUnitBelumDiambil }} tugas di Antrean Bersama Unit</strong> yang dapat Anda ambil dan kerjakan sekarang, sementara jawaban lama tetap tayang di mahasiswa.
+                        @else
+                            Jawaban lama tetap tayang di halaman mahasiswa hingga pembaruan disetujui Validator.
+                        @endif
                     </p>
                 </div>
             </div>
@@ -258,6 +263,7 @@
                     <option value="1" {{ (string)request('status') === '1' || request('status') === 'menunggu_validasi' ? 'selected' : '' }}>Menunggu Validasi</option>
                     <option value="2" {{ (string)request('status') === '2' || request('status') === 'disetujui' ? 'selected' : '' }}>Disetujui</option>
                     <option value="3" {{ (string)request('status') === '3' || request('status') === 'ditolak' ? 'selected' : '' }}>Ditolak / Perlu Revisi</option>
+                    <option value="4" {{ (string)request('status') === '4' || request('status') === 'diarsipkan' ? 'selected' : '' }}>Diarsipkan</option>
                 </select>
             </div>
 
@@ -290,6 +296,13 @@
                 </thead>
                 <tbody class="divide-y divide-gray-50 text-xs">
                     @forelse($pertanyaans as $item)
+                        @php
+                            $currentUserId = (int) session('user.id');
+                            $currentUserUnit = session('user.unit', 'umum');
+                            $activeHandlerName = $item->activeHandlerName();
+                            $canEditPolicy = $item->canBeEditedForPolicyUpdateBy($currentUserId, $currentUserUnit);
+                            $canClaimPolicy = $item->canBeClaimedForUpdateBy($currentUserId, $currentUserUnit);
+                        @endphp
                         <tr class="hover:bg-rose-50/20 transition group">
                             <!-- Judul Pertanyaan -->
                             <td class="py-4 px-4 max-w-md">
@@ -299,6 +312,11 @@
                                 <p class="text-xs text-gray-400 truncate mt-0.5">
                                     {{ Str::limit($item->isi_jawaban, 80) }}
                                 </p>
+                                @if($item->is_perlu_pembaruan && $item->catatan_pembaruan)
+                                    <p class="text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-lg px-2 py-1 mt-1.5 line-clamp-1">
+                                        <strong>Arahan:</strong> {{ $item->catatan_pembaruan }}
+                                    </p>
+                                @endif
                             </td>
 
                             <!-- Kategori & Sasaran -->
@@ -316,10 +334,31 @@
                             <!-- Status Badge dengan Titik Warna (Dot) -->
                             <td class="py-4 px-4 whitespace-nowrap">
                                 @if($item->is_perlu_pembaruan)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                                        Perlu Pembaruan
-                                    </span>
+                                    <div class="flex flex-col items-start gap-1">
+                                        @if($item->mode_penugasan === \App\Models\Pertanyaan::MODE_ANTREAN_UNIT)
+                                            @if($activeHandlerName && (int)$item->pembaruan_ditangani_oleh !== $currentUserId)
+                                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                                                    Sudah diambil oleh {{ $activeHandlerName }}
+                                                </span>
+                                            @elseif($activeHandlerName && (int)$item->pembaruan_ditangani_oleh === $currentUserId)
+                                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                                                    Sedang Anda Perbarui
+                                                </span>
+                                            @else
+                                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                                                    Antrean Bersama Unit
+                                                </span>
+                                            @endif
+                                        @else
+                                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                                                Perlu Pembaruan
+                                            </span>
+                                        @endif
+                                    </div>
                                 @elseif($item->is_pembaruan_menunggu_validasi)
                                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200">
                                         <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
@@ -339,6 +378,11 @@
                                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200/80">
                                         <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                                         Ditolak / Perlu Revisi
+                                    </span>
+                                @elseif((int)$item->status === 4)
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                                        Diarsipkan
                                     </span>
                                 @else
                                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600 border border-gray-200">
@@ -376,8 +420,7 @@
                                         </svg>
                                     </a>
 
-                                    @if($item->is_perlu_pembaruan && (!$item->user_id || (int)$item->user_id === (int)session('user.id')))
-                                        <!-- Edit Terbuka Khusus Pembaruan Kebijakan (Penginput Pertanyaan) -->
+                                    @if($item->is_perlu_pembaruan && $canEditPolicy)
                                         <a href="{{ route('pertanyaan.edit', $item->id) }}" 
                                            title="Perbarui Jawaban Kebijakan Baru" 
                                            class="inline-flex items-center gap-1 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition shadow-sm">
@@ -386,18 +429,35 @@
                                             </svg>
                                             <span>Perbarui</span>
                                         </a>
+                                    @elseif($item->is_perlu_pembaruan && $canClaimPolicy)
+                                        <form action="{{ route('pertanyaan.ambilPembaruan', $item->id) }}" method="POST" class="inline">
+                                            @csrf
+                                            <button type="submit"
+                                                    class="inline-flex items-center gap-1 px-3 py-1.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
+                                                    title="Ambil tugas dari Antrean Bersama Unit untuk diperbarui">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                                </svg>
+                                                <span>Ambil &amp; Perbarui</span>
+                                            </button>
+                                        </form>
                                     @elseif($item->is_perlu_pembaruan)
-                                        <!-- Terkunci untuk Data Entry lain karena pertanyaan ini ditugaskan ke penginput aslinya -->
-                                        <span class="p-2 text-amber-500 cursor-not-allowed inline-flex items-center" 
-                                              title="Perlu Pembaruan (Ditugaskan khusus kepada penginput: {{ $item->user->name ?? 'Data Entry Terkait' }})">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        @php
+                                            $lockReason = $item->mode_penugasan === \App\Models\Pertanyaan::MODE_ANTREAN_UNIT && $activeHandlerName
+                                                ? "Sudah diambil oleh {$activeHandlerName}"
+                                                : 'Ditugaskan khusus kepada ' . ($item->targetDataEntry?->name ?? $item->user?->name ?? 'Data Entry terkait');
+                                        @endphp
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gray-100 text-gray-500 border border-gray-200 text-[11px] font-semibold cursor-not-allowed"
+                                              title="{{ $lockReason }}">
+                                            <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                                             </svg>
+                                            <span>{{ $item->mode_penugasan === \App\Models\Pertanyaan::MODE_ANTREAN_UNIT && $activeHandlerName ? 'Diambil ' . Str::limit($activeHandlerName, 14) : 'Terkunci' }}</span>
                                         </span>
                                     @elseif($item->isLockedForDataEntry())
-                                        <!-- Terkunci Normal / Dalam Peninjauan -->
+                                        <!-- Terkunci Normal / Dalam Peninjauan / Diarsipkan -->
                                         <span class="p-2 text-gray-300 cursor-not-allowed inline-flex items-center" 
-                                              title="{{ $item->is_pembaruan_menunggu_validasi ? 'Terkunci (Sedang dalam proses peninjauan validator)' : 'Terkunci (Pertanyaan sudah disetujui & tayang)' }}">
+                                              title="{{ $item->is_pembaruan_menunggu_validasi ? 'Terkunci (Sedang dalam proses peninjauan validator)' : ($item->isArchived() ? 'Diarsipkan (Kebijakan tidak berlaku)' : 'Terkunci (Pertanyaan sudah disetujui & tayang)') }}">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                                             </svg>
@@ -414,7 +474,7 @@
                                     @endif
 
                                     <!-- Hapus Button: Sembunyikan jika Terkunci untuk Data Entry -->
-                                    @if(!$item->isLockedDeleteForDataEntry())
+                                    @if(!$item->isLockedDeleteForDataEntry() && (int)$item->user_id === $currentUserId)
                                         <form action="{{ route('pertanyaan.destroy', $item->id) }}" method="POST" class="inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus pertanyaan ini?');">
                                             @csrf
                                             @method('DELETE')
@@ -623,6 +683,7 @@
                 if (s === 'menunggu_validasi') return '1';
                 if (s === 'disetujui') return '2';
                 if (s === 'ditolak') return '3';
+                if (s === 'diarsipkan' || s === 'arsip') return '4';
                 if (s === 'draft') return '0';
                 return s ? String(s) : '';
             };

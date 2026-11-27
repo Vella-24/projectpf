@@ -8,7 +8,9 @@ use App\Models\Kategori;
 use App\Models\Tag;
 use App\Models\RiwayatJawaban;
 use App\Services\ActivationLinkService;
+use App\Services\PembaruanKebijakanService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminController extends Controller
 {
@@ -20,10 +22,10 @@ class AdminController extends Controller
     {
         $userId = session('user.id');
 
-        // Hanya: (a) semua yang disetujui, (b) draf milik super admin ini
-        $query = Pertanyaan::with(['kategori', 'user', 'tags'])
+        // Hanya: (a) semua yang disetujui & diarsipkan, (b) draf milik super admin ini
+        $query = Pertanyaan::with(['kategori', 'user', 'tags', 'diarsipkanOlehUser', 'pembaruanDitanganiOlehUser'])
             ->where(function ($q) use ($userId) {
-                $q->where('status', Pertanyaan::DISETUJUI)
+                $q->whereIn('status', [Pertanyaan::DISETUJUI, Pertanyaan::DIARSIPKAN])
                 ->orWhere(function ($q2) use ($userId) {
                     $q2->where('status', Pertanyaan::DRAFT)
                         ->where('user_id', $userId);
@@ -32,9 +34,14 @@ class AdminController extends Controller
             ->latest();
 
         if ($request->filled('status')) {
-            $normalizedStatus = Pertanyaan::normalizeStatus($request->status);
-            if ($normalizedStatus !== null) {
-                $query->where('status', $normalizedStatus);
+            if ($request->status === 'perlu_pembaruan') {
+                $query->where('status', Pertanyaan::DISETUJUI)
+                      ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_PERLU);
+            } else {
+                $normalizedStatus = Pertanyaan::normalizeStatus($request->status);
+                if ($normalizedStatus !== null) {
+                    $query->where('status', $normalizedStatus);
+                }
             }
         }
 
@@ -65,7 +72,20 @@ class AdminController extends Controller
         $kategoris = Kategori::orderBy('nama_kategori')->get();
         $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
 
-        return view('superadmin.pertanyaan.index', compact('pertanyaans', 'kategoris', 'daftarFakultas'));
+        $totalTayang = Pertanyaan::where('status', Pertanyaan::DISETUJUI)->count();
+        $totalDiarsipkan = Pertanyaan::where('status', Pertanyaan::DIARSIPKAN)->count();
+        $totalDalamPembaruan = Pertanyaan::where('status', Pertanyaan::DISETUJUI)
+            ->whereNotNull('status_pembaruan')
+            ->count();
+
+        return view('superadmin.pertanyaan.index', compact(
+            'pertanyaans',
+            'kategoris',
+            'daftarFakultas',
+            'totalTayang',
+            'totalDiarsipkan',
+            'totalDalamPembaruan'
+        ));
     }
 
     public function pertanyaanCreate()
@@ -154,7 +174,7 @@ class AdminController extends Controller
         return view('superadmin.pertanyaan.edit', compact('pertanyaan', 'kategoris', 'tags', 'daftarFakultas'));
     }
 
-    public function pertanyaanUpdate(Request $request, $id)
+    public function pertanyaanUpdate(Request $request, $id, PembaruanKebijakanService $service)
     {
         $pertanyaan = Pertanyaan::findOrFail($id);
 
@@ -169,7 +189,7 @@ class AdminController extends Controller
             'fakultas' => 'nullable|string|in:umum,11,12,13,14,15,16,17,18,19',
             'judul_pertanyaan' => 'required|string|max:1000',
             'isi_jawaban' => 'required|string',
-            'status' => 'required|integer|in:0,1,2,3',
+            'status' => 'required|integer|in:0,1,2,3,4',
             'tags' => 'nullable|array',
             'tags.*' => 'string|max:100',
         ]);
@@ -188,47 +208,257 @@ class AdminController extends Controller
         $daftarTag = $validated['tags'] ?? [];
         unset($validated['tags']);
 
-        $tagLama = $pertanyaan->tags()->pluck('tags.id')->toArray();
-        $jawabanLama = $pertanyaan->isi_jawaban;
+        $superAdminId = session('user.id') ?? auth()->id();
 
-        $pertanyaan->update($validated);
+        DB::transaction(function () use ($pertanyaan, $validated, $daftarTag, $superAdminId, $service) {
+            $locked = Pertanyaan::lockForUpdate()->findOrFail($pertanyaan->id);
+            $jawabanLama = $locked->isi_jawaban;
+            $statusSebelum = (int) $locked->status;
 
-        if ($jawabanLama !== $validated['isi_jawaban']) {
-            RiwayatJawaban::create([
-                'pertanyaan_id' => $pertanyaan->id,
-                'jawaban_lama' => $jawabanLama,
-                'jawaban_baru' => $validated['isi_jawaban'],
-                'user_id' => session('user.id') ?? auth()->id(),
-            ]);
-        }
+            $payload = $validated;
+            if ((int) $validated['status'] === Pertanyaan::DISETUJUI && $locked->status_pembaruan !== null) {
+                $payload = array_merge($payload, $service->resetKolomPembaruan());
+            }
 
-        $idTags = [];
-        foreach ($daftarTag as $namaTag) {
-            $namaTag = strtolower(trim($namaTag));
-            if ($namaTag === '') continue;
+            if ((int) $validated['status'] === Pertanyaan::DIARSIPKAN && $statusSebelum !== Pertanyaan::DIARSIPKAN) {
+                $payload = array_merge($payload, [
+                    'diarsipkan_oleh' => $superAdminId,
+                    'diarsipkan_pada' => now(),
+                ], $service->resetKolomPembaruan());
+            } elseif ((int) $validated['status'] === Pertanyaan::DISETUJUI && $statusSebelum === Pertanyaan::DIARSIPKAN) {
+                $payload['diarsipkan_oleh'] = null;
+                $payload['diarsipkan_pada'] = null;
+                $payload['alasan_arsip'] = null;
+            }
 
-            $tag = Tag::firstOrCreate(['nama_tag' => $namaTag]);
-            $idTags[] = $tag->id;
-        }
+            $locked->update($payload);
 
-        $idTags = array_unique($idTags);
-        $pertanyaan->tags()->sync($idTags);
+            if ($jawabanLama !== $validated['isi_jawaban']) {
+                RiwayatJawaban::create([
+                    'pertanyaan_id' => $locked->id,
+                    'jawaban_lama' => $jawabanLama,
+                    'jawaban_baru' => $validated['isi_jawaban'],
+                    'jalur_pembaruan' => $statusSebelum === Pertanyaan::DISETUJUI
+                        ? RiwayatJawaban::JALUR_LANGSUNG_SUPERADMIN
+                        : RiwayatJawaban::JALUR_REVISI_AWAL,
+                    'catatan_perubahan' => $statusSebelum === Pertanyaan::DISETUJUI
+                        ? 'Pembaruan langsung oleh Super Admin'
+                        : null,
+                    'user_id' => $superAdminId,
+                    'disetujui_oleh' => (int) $validated['status'] === Pertanyaan::DISETUJUI ? $superAdminId : null,
+                ]);
+            }
+
+            $service->sinkronkanTags($locked, $daftarTag);
+
+            if ($locked->status_pembaruan === null) {
+                $service->selesaikanNotifikasiPembaruan($locked->id, ['perlu_pembaruan', 'pembaruan_ditolak', 'pembaruan_menunggu']);
+            }
+        });
+
+        $pertanyaan->refresh();
         try {
-            $pertanyaan->searchable();
+            if ((int) $pertanyaan->status === Pertanyaan::DISETUJUI) {
+                $pertanyaan->searchable();
+            } else {
+                $pertanyaan->unsearchable();
+            }
         } catch (\Throwable $e) {
             // Meilisearch offline
         }
 
-        // Hapus tag yang tidak lagi digunakan
-        $tagDihapus = array_diff($tagLama, $idTags);
-        foreach ($tagDihapus as $idTag) {
-            $tag = Tag::find($idTag);
-            if ($tag && $tag->pertanyaans()->count() === 0) {
-                $tag->delete();
-            }
+        return redirect()->route('superadmin.pertanyaan.index')->with('sukses', 'Pertanyaan berhasil diperbarui!');
+    }
+
+    /**
+     * Jalur 1 (Jalur Cepat): Menampilkan formulir Perbarui Langsung khusus Super Admin.
+     */
+    public function perbaruiLangsungForm($id)
+    {
+        $pertanyaan = Pertanyaan::with(['tags', 'kategori', 'user'])->findOrFail($id);
+
+        if ((int) $pertanyaan->status !== Pertanyaan::DISETUJUI) {
+            return redirect()->route('superadmin.pertanyaan.index')
+                ->with('error', 'Tombol "Perbarui Langsung" hanya berlaku untuk pertanyaan yang berstatus Disetujui dan sedang tayang.');
         }
 
-        return redirect()->route('superadmin.pertanyaan.index')->with('sukses', 'Pertanyaan berhasil diperbarui!');
+        $kategoris = Kategori::orderBy('nama_kategori')->get();
+        $tags = Tag::orderBy('nama_tag')->get();
+        $daftarFakultas = \App\Helpers\FakultasHelper::getAll();
+
+        return view('superadmin.pertanyaan.perbarui-langsung', compact('pertanyaan', 'kategoris', 'tags', 'daftarFakultas'));
+    }
+
+    /**
+     * Jalur 1 (Jalur Cepat): Menyimpan pembaruan mendesak oleh Super Admin.
+     * Jawaban lama otomatis masuk riwayat arsip, jawaban baru langsung tayang tanpa Validator.
+     */
+    public function perbaruiLangsungUpdate(Request $request, $id, PembaruanKebijakanService $service)
+    {
+        $pertanyaan = Pertanyaan::findOrFail($id);
+
+        if ((int) $pertanyaan->status !== Pertanyaan::DISETUJUI) {
+            return redirect()->route('superadmin.pertanyaan.index')
+                ->with('error', 'Hanya pertanyaan yang berstatus Disetujui yang dapat diperbarui langsung.');
+        }
+
+        $validated = $request->validate([
+            'kategori_id' => 'required|exists:kategoris,id',
+            'fakultas' => 'nullable|string|in:umum,11,12,13,14,15,16,17,18,19',
+            'judul_pertanyaan' => 'required|string|max:1000',
+            'isi_jawaban' => 'required|string',
+            'catatan_perubahan' => 'nullable|string|max:1000',
+            'tags' => 'nullable|array',
+            'tags.*' => 'string|max:100',
+        ], [
+            'kategori_id.required' => 'Kategori pertanyaan wajib dipilih.',
+            'judul_pertanyaan.required' => 'Judul pertanyaan wajib diisi.',
+            'isi_jawaban.required' => 'Isi jawaban terbaru wajib diisi.',
+        ]);
+
+        $validated['fakultas'] = $validated['fakultas'] ?? 'umum';
+
+        $kemiripan = $this->temukanPertanyaanMirip($validated['judul_pertanyaan'], $pertanyaan->id, 70.0, $validated['fakultas']);
+        if ($kemiripan) {
+            $namaFak = \App\Helpers\FakultasHelper::getNamaByKode($kemiripan['fakultas'] ?? 'umum', true);
+            return back()->withInput()->withErrors([
+                'judul_pertanyaan' => "Pertanyaan tidak dapat disimpan karena terdeteksi serupa ({$kemiripan['kemiripan']}%) dengan pertanyaan yang sudah ada pada Unit {$namaFak}: \"{$kemiripan['judul_pertanyaan']}\"."
+            ]);
+        }
+
+        $daftarTag = $validated['tags'] ?? [];
+        $catatanPerubahan = trim((string) ($validated['catatan_perubahan'] ?? ''));
+        $superAdminId = session('user.id') ?? auth()->id();
+
+        $hasil = DB::transaction(function () use ($id, $validated, $daftarTag, $catatanPerubahan, $superAdminId, $service) {
+            $locked = Pertanyaan::lockForUpdate()->findOrFail($id);
+
+            if ((int) $locked->status !== Pertanyaan::DISETUJUI) {
+                return false;
+            }
+
+            $jawabanLama = $locked->isi_jawaban;
+
+            if ($jawabanLama !== $validated['isi_jawaban']) {
+                RiwayatJawaban::create([
+                    'pertanyaan_id' => $locked->id,
+                    'jawaban_lama' => $jawabanLama,
+                    'jawaban_baru' => $validated['isi_jawaban'],
+                    'jalur_pembaruan' => RiwayatJawaban::JALUR_LANGSUNG_SUPERADMIN,
+                    'catatan_perubahan' => $catatanPerubahan !== ''
+                        ? $catatanPerubahan
+                        : 'Pembaruan langsung kebijakan mendesak oleh Super Admin',
+                    'user_id' => $superAdminId,
+                    'disetujui_oleh' => $superAdminId,
+                ]);
+            }
+
+            $locked->update(array_merge([
+                'kategori_id' => $validated['kategori_id'],
+                'fakultas' => $validated['fakultas'],
+                'judul_pertanyaan' => $validated['judul_pertanyaan'],
+                'isi_jawaban' => $validated['isi_jawaban'],
+                'status' => Pertanyaan::DISETUJUI,
+                'catatan_validator' => null,
+            ], $service->resetKolomPembaruan()));
+
+            $service->sinkronkanTags($locked, $daftarTag);
+            $service->selesaikanNotifikasiPembaruan($locked->id, ['perlu_pembaruan', 'pembaruan_ditolak', 'pembaruan_menunggu']);
+
+            return $locked;
+        });
+
+        if (!$hasil) {
+            return redirect()->route('superadmin.pertanyaan.index')
+                ->with('error', 'Status pertanyaan telah berubah dan tidak lagi berstatus Disetujui.');
+        }
+
+        try {
+            $hasil->searchable();
+        } catch (\Throwable $e) {
+            // Meilisearch offline
+        }
+
+        return redirect()->route('pertanyaan.show', $hasil->id)
+            ->with('sukses', 'Pembaruan Langsung berhasil disimpan! Jawaban lama otomatis tersimpan di riwayat arsip dan jawaban terbaru langsung tayang di halaman mahasiswa.');
+    }
+
+    /**
+     * Mengarsipkan pertanyaan yang kebijakannya sudah tidak berlaku (khusus Super Admin).
+     */
+    public function arsipkan(Request $request, $id, PembaruanKebijakanService $service)
+    {
+        $validated = $request->validate([
+            'alasan_arsip' => 'nullable|string|max:1000',
+        ]);
+
+        $superAdminId = session('user.id') ?? auth()->id();
+
+        $archived = DB::transaction(function () use ($id, $validated, $superAdminId, $service) {
+            $locked = Pertanyaan::lockForUpdate()->findOrFail($id);
+
+            if ((int) $locked->status !== Pertanyaan::DISETUJUI) {
+                return null;
+            }
+
+            $locked->update(array_merge([
+                'status' => Pertanyaan::DIARSIPKAN,
+                'diarsipkan_oleh' => $superAdminId,
+                'diarsipkan_pada' => now(),
+                'alasan_arsip' => trim((string) ($validated['alasan_arsip'] ?? '')) ?: null,
+            ], $service->resetKolomPembaruan()));
+
+            $service->selesaikanNotifikasiPembaruan($locked->id, ['perlu_pembaruan', 'pembaruan_ditolak', 'pembaruan_menunggu']);
+
+            return $locked;
+        });
+
+        if (!$archived) {
+            return back()->with('error', 'Hanya pertanyaan berstatus Disetujui yang dapat diarsipkan.');
+        }
+
+        try {
+            $archived->unsearchable();
+        } catch (\Throwable $e) {
+            // Meilisearch offline
+        }
+
+        return back()->with('sukses', 'Pertanyaan berhasil diarsipkan dan disembunyikan dari pencarian mahasiswa.');
+    }
+
+    /**
+     * Mengaktifkan kembali pertanyaan berstatus Diarsipkan ke Disetujui (khusus Super Admin).
+     */
+    public function aktifkanKembali($id)
+    {
+        $restored = DB::transaction(function () use ($id) {
+            $locked = Pertanyaan::lockForUpdate()->findOrFail($id);
+
+            if ((int) $locked->status !== Pertanyaan::DIARSIPKAN) {
+                return null;
+            }
+
+            $locked->update([
+                'status' => Pertanyaan::DISETUJUI,
+                'diarsipkan_oleh' => null,
+                'diarsipkan_pada' => null,
+                'alasan_arsip' => null,
+            ]);
+
+            return $locked;
+        });
+
+        if (!$restored) {
+            return back()->with('error', 'Pertanyaan ini tidak berada dalam status Diarsipkan.');
+        }
+
+        try {
+            $restored->searchable();
+        } catch (\Throwable $e) {
+            // Meilisearch offline
+        }
+
+        return back()->with('sukses', 'Pertanyaan berhasil diaktifkan kembali dan tayang di halaman mahasiswa.');
     }
 
     /**
@@ -418,19 +648,33 @@ class AdminController extends Controller
 
     public function pertanyaanDestroy($id)
     {
-        $pertanyaan = Pertanyaan::findOrFail($id);
-        $idTags = $pertanyaan->tags()->pluck('tags.id')->toArray();
+        $deleted = DB::transaction(function () use ($id) {
+            $pertanyaan = Pertanyaan::lockForUpdate()->findOrFail($id);
 
-        $pertanyaan->delete();
-
-        foreach ($idTags as $idTag) {
-            $tag = Tag::find($idTag);
-            if ($tag && $tag->pertanyaans()->count() === 0) {
-                $tag->delete();
+            if (!$pertanyaan->canBeDeletedBySuperAdmin()) {
+                return false;
             }
+
+            $idTags = $pertanyaan->tags()->pluck('tags.id')->toArray();
+
+            $pertanyaan->delete();
+
+            foreach ($idTags as $idTag) {
+                $tag = Tag::find($idTag);
+                if ($tag && $tag->pertanyaans()->count() === 0) {
+                    $tag->delete();
+                }
+            }
+
+            return true;
+        });
+
+        if (!$deleted) {
+            return redirect()->route('superadmin.pertanyaan.index')
+                ->with('error', 'Pertanyaan yang sudah disetujui, menunggu validasi, atau diarsipkan tidak dapat dihapus permanen demi menjaga riwayat kebijakan. Gunakan opsi Arsipkan untuk menyembunyikannya dari mahasiswa.');
         }
 
-        return redirect()->route('superadmin.pertanyaan.index')->with('sukses', 'Pertanyaan berhasil dihapus!');
+        return redirect()->route('superadmin.pertanyaan.index')->with('sukses', 'Draf pertanyaan berhasil dihapus!');
     }
 
     // ==========================================

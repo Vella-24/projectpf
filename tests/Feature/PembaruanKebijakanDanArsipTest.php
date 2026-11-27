@@ -1,0 +1,656 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Kategori;
+use App\Models\Notifikasi;
+use App\Models\Pertanyaan;
+use App\Models\RiwayatJawaban;
+use App\Models\Tag;
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class PembaruanKebijakanDanArsipTest extends TestCase
+{
+    private Kategori $kategori;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Config::set('scout.driver', 'null');
+        Schema::dropAllTables();
+
+        $migrations = [
+            'database/migrations/0001_01_01_000000_create_users_table.php',
+            'database/migrations/2026_10_19_164559_add_role_to_users_table.php',
+            'database/migrations/2026_10_19_164600_create_kategoris_table.php',
+            'database/migrations/2026_10_22_095616_create_tags_table.php',
+            'database/migrations/2026_11_08_151601_add_status_to_users_table.php',
+            'database/migrations/2026_11_20_161751_add_user_id_to_kategoris_table.php',
+            'database/migrations/2026_11_21_093834_add_session_id_to_users_table.php',
+            'database/migrations/2026_11_26_000000_add_activation_columns_to_users_table.php',
+        ];
+
+        foreach ($migrations as $file) {
+            (require base_path($file))->up();
+        }
+
+        Schema::table('users', function (Blueprint $table) {
+            $table->string('unit', 50)->default('umum')->after('role')->index();
+        });
+
+        // Buat tabel pertanyaans dengan status TINYINT langsung (kompatibel SQLite & MySQL)
+        Schema::create('pertanyaans', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('kategori_id')->constrained('kategoris')->cascadeOnDelete();
+            $table->string('fakultas', 50)->default('umum')->index();
+            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->text('judul_pertanyaan');
+            $table->longText('isi_jawaban');
+            $table->unsignedTinyInteger('status')->default(1);
+            $table->text('catatan_validator')->nullable();
+            $table->timestamps();
+        });
+
+        (require base_path('database/migrations/2026_10_22_095714_create_pertanyaan_tag_table.php'))->up();
+        (require base_path('database/migrations/2026_11_09_182222_create_pertanyaan_lanjutans_table.php'))->up();
+        (require base_path('database/migrations/2026_11_09_182524_add_validator_assignment_to_pertanyaans_table.php'))->up();
+        (require base_path('database/migrations/2026_11_09_200048_add_faq_baru_id_to_pertanyaan_lanjutans_table.php'))->up();
+        (require base_path('database/migrations/2026_11_20_182918_create_riwayat_jawaban_table.php'))->up();
+        (require base_path('database/migrations/2026_11_20_200000_add_jawaban_lama_dan_baru_to_riwayat_jawaban_table.php'))->up();
+        (require base_path('database/migrations/2026_11_20_203000_drop_isi_jawaban_from_riwayat_jawaban_table.php'))->up();
+        (require base_path('database/migrations/2026_11_21_150000_add_pembaruan_to_pertanyaans_table.php'))->up();
+        (require base_path('database/migrations/2026_11_21_150100_create_notifikasis_table.php'))->up();
+
+        Schema::table('pertanyaan_lanjutans', function (Blueprint $table) {
+            $table->string('fakultas', 50)->default('umum')->index();
+            $table->string('nrp', 20)->nullable();
+            $table->string('nama_mahasiswa', 150)->nullable();
+        });
+
+        (require base_path('database/migrations/2026_11_28_000000_upgrade_pembaruan_kebijakan_and_arsip_system.php'))->up();
+
+        $this->kategori = Kategori::create([
+            'nama_kategori' => 'Akademik',
+            'deskripsi' => 'Kebijakan akademik',
+        ]);
+    }
+
+    private function makeUser(string $role, string $unit = '16', string $status = User::STATUS_AKTIF, string $name = null): User
+    {
+        static $counter = 1;
+        $num = $counter++;
+
+        return User::create([
+            'name' => $name ?? ucfirst($role) . " {$num}",
+            'email' => "user{$num}@ubaya.ac.id",
+            'password' => bcrypt('secret123'),
+            'role' => $role,
+            'unit' => $unit,
+            'status' => $status,
+        ]);
+    }
+
+    private function sessionFor(User $user): array
+    {
+        return [
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'unit' => $user->unit,
+            ],
+        ];
+    }
+
+    private function createPublishedQuestion(?User $creator, string $unit = '16', string $judul = 'Bagaimana syarat cuti kuliah?', string $jawaban = 'Jawaban Versi 1'): Pertanyaan
+    {
+        return Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => $unit,
+            'user_id' => $creator?->id,
+            'judul_pertanyaan' => $judul,
+            'isi_jawaban' => $jawaban,
+            'status' => Pertanyaan::DISETUJUI,
+        ]);
+    }
+
+    public function test_published_question_is_locked_for_data_entry_edit_and_delete(): void
+    {
+        $de = $this->makeUser('data_entry', '16');
+        $faq = $this->createPublishedQuestion($de, '16');
+
+        $this->assertTrue($faq->isLockedForDataEntry());
+        $this->assertTrue($faq->isLockedDeleteForDataEntry());
+
+        $this->withSession($this->sessionFor($de))
+            ->get(route('pertanyaan.edit', $faq->id))
+            ->assertRedirect(route('pertanyaan.index'))
+            ->assertSessionHas('error');
+
+        $this->withSession($this->sessionFor($de))
+            ->put(route('pertanyaan.update', $faq->id), [
+                'kategori_id' => $this->kategori->id,
+                'judul_pertanyaan' => 'Judul Diubah Paksa',
+                'isi_jawaban' => 'Jawaban Diubah Paksa',
+                'status' => 1,
+            ])
+            ->assertRedirect(route('pertanyaan.index'))
+            ->assertSessionHas('error');
+
+        $this->withSession($this->sessionFor($de))
+            ->delete(route('pertanyaan.destroy', $faq->id))
+            ->assertRedirect(route('pertanyaan.index'))
+            ->assertSessionHas('error');
+
+        $faq->refresh();
+        $this->assertSame('Jawaban Versi 1', $faq->isi_jawaban);
+    }
+
+    public function test_only_super_admin_can_archive_and_reactivate_and_archived_is_hidden_from_students(): void
+    {
+        $de = $this->makeUser('data_entry', '16');
+        $val = $this->makeUser('validator', '16');
+        $sa = $this->makeUser('super_admin', 'umum');
+        $faq = $this->createPublishedQuestion($de, '16', 'Kebijakan Cuti Lama', 'Isi Kebijakan Lama');
+
+        // Data Entry & Validator ditolak jika mencoba mengarsipkan
+        $this->withSession($this->sessionFor($de))
+            ->patch(route('superadmin.pertanyaan.arsipkan', $faq->id))
+            ->assertRedirect('/login');
+
+        $this->withSession($this->sessionFor($val))
+            ->patch(route('superadmin.pertanyaan.arsipkan', $faq->id))
+            ->assertRedirect('/login');
+
+        // Mahasiswa bisa mencari sebelum diarsipkan
+        $this->get(route('mahasiswa.search', ['q' => 'Kebijakan Cuti Lama']))
+            ->assertStatus(200)
+            ->assertSee('Kebijakan Cuti Lama');
+
+        // Super Admin tidak boleh menghapus pertanyaan yang sudah disetujui maupun yang sudah diarsipkan
+        $this->withSession($this->sessionFor($sa))
+            ->delete(route('superadmin.pertanyaan.destroy', $faq->id))
+            ->assertRedirect(route('superadmin.pertanyaan.index'))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('pertanyaans', ['id' => $faq->id]);
+
+        // Super Admin mengarsipkan
+        $this->withSession($this->sessionFor($sa))
+            ->patch(route('superadmin.pertanyaan.arsipkan', $faq->id), [
+                'alasan_arsip' => 'Diganti peraturan semester baru',
+            ])
+            ->assertRedirect();
+
+        // Pertanyaan yang sudah diarsipkan juga tidak bisa dihapus permanen
+        $this->withSession($this->sessionFor($sa))
+            ->delete(route('superadmin.pertanyaan.destroy', $faq->id))
+            ->assertRedirect(route('superadmin.pertanyaan.index'))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('pertanyaans', ['id' => $faq->id]);
+
+        // Draf tetap boleh dihapus oleh Super Admin
+        $draft = Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => 'umum',
+            'user_id' => $sa->id,
+            'judul_pertanyaan' => 'Draf Sementara',
+            'isi_jawaban' => 'Isi Draf',
+            'status' => Pertanyaan::DRAFT,
+        ]);
+        $this->withSession($this->sessionFor($sa))
+            ->delete(route('superadmin.pertanyaan.destroy', $draft->id))
+            ->assertRedirect(route('superadmin.pertanyaan.index'))
+            ->assertSessionHas('sukses');
+        $this->assertDatabaseMissing('pertanyaans', ['id' => $draft->id]);
+
+        $faq->refresh();
+        $this->assertSame(Pertanyaan::DIARSIPKAN, $faq->status);
+        $this->assertSame($sa->id, $faq->diarsipkan_oleh);
+        $this->assertSame('Diganti peraturan semester baru', $faq->alasan_arsip);
+        $this->assertFalse($faq->shouldBeSearchable());
+
+        // Tersembunyi dari pencarian mahasiswa & suggest & follow-up
+        $this->get(route('mahasiswa.search', ['q' => 'Kebijakan Cuti Lama']))
+            ->assertStatus(200)
+            ->assertDontSee('Isi Kebijakan Lama');
+
+        $this->getJson(route('mahasiswa.suggest', ['q' => 'Kebijakan Cuti Lama']))
+            ->assertStatus(200)
+            ->assertExactJson(['matches' => []]);
+
+        $this->get(route('mahasiswa.pertanyaanLanjutan.create', $faq->id))
+            ->assertStatus(404);
+
+        // Super Admin mengaktifkan kembali
+        $this->withSession($this->sessionFor($sa))
+            ->patch(route('superadmin.pertanyaan.aktifkan', $faq->id))
+            ->assertRedirect();
+
+        $faq->refresh();
+        $this->assertSame(Pertanyaan::DISETUJUI, $faq->status);
+        $this->assertNull($faq->diarsipkan_oleh);
+        $this->assertTrue($faq->shouldBeSearchable());
+
+        $this->get(route('mahasiswa.search', ['q' => 'Kebijakan Cuti Lama']))
+            ->assertStatus(200)
+            ->assertSee('Kebijakan Cuti Lama');
+    }
+
+    public function test_jalur_1_perbarui_langsung_archives_old_answer_publishes_immediately_and_clears_jalur_2(): void
+    {
+        $de = $this->makeUser('data_entry', '16');
+        $sa = $this->makeUser('super_admin', 'umum');
+        $faq = $this->createPublishedQuestion($de, '16', 'Biaya Wisuda', 'Biaya wisuda lama Rp 500.000');
+
+        // Simulasikan sedang ada siklus Jalur 2 aktif
+        $faq->update([
+            'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_PERLU,
+            'mode_penugasan' => Pertanyaan::MODE_PERSONAL,
+            'target_data_entry_id' => $de->id,
+            'catatan_pembaruan' => 'Sesuaikan tarif',
+        ]);
+
+        Notifikasi::create([
+            'user_id' => $de->id,
+            'role' => 'data_entry',
+            'unit' => '16',
+            'pertanyaan_id' => $faq->id,
+            'tipe' => 'perlu_pembaruan',
+            'judul' => 'Perlu Pembaruan',
+            'pesan' => 'Sesuaikan tarif',
+        ]);
+
+        // Jalur 1: Super Admin Perbarui Langsung
+        $response = $this->withSession($this->sessionFor($sa))
+            ->put(route('superadmin.pertanyaan.perbaruiLangsung', $faq->id), [
+                'kategori_id' => $this->kategori->id,
+                'fakultas' => '16',
+                'judul_pertanyaan' => 'Biaya Wisuda',
+                'isi_jawaban' => 'Biaya wisuda terbaru Rp 750.000',
+                'catatan_perubahan' => 'SK Rektor Darurat 2026',
+                'tags' => ['wisuda', 'biaya'],
+            ]);
+
+        $response->assertRedirect(route('pertanyaan.show', $faq->id));
+
+        $faq->refresh();
+        $this->assertSame(Pertanyaan::DISETUJUI, $faq->status);
+        $this->assertSame('Biaya wisuda terbaru Rp 750.000', $faq->isi_jawaban);
+        $this->assertNull($faq->status_pembaruan);
+        $this->assertNull($faq->mode_penugasan);
+        $this->assertNull($faq->target_data_entry_id);
+        $this->assertNull($faq->draft_jawaban);
+
+        $riwayat = RiwayatJawaban::where('pertanyaan_id', $faq->id)->firstOrFail();
+        $this->assertSame('Biaya wisuda lama Rp 500.000', $riwayat->jawaban_lama);
+        $this->assertSame('Biaya wisuda terbaru Rp 750.000', $riwayat->jawaban_baru);
+        $this->assertSame(RiwayatJawaban::JALUR_LANGSUNG_SUPERADMIN, $riwayat->jalur_pembaruan);
+        $this->assertSame('SK Rektor Darurat 2026', $riwayat->catatan_perubahan);
+        $this->assertSame($sa->id, $riwayat->user_id);
+        $this->assertSame($sa->id, $riwayat->disetujui_oleh);
+
+        $this->assertDatabaseHas('notifikasis', [
+            'pertanyaan_id' => $faq->id,
+            'tipe' => 'perlu_pembaruan',
+            'dibaca' => true,
+        ]);
+
+        // Langsung tayang di pencarian mahasiswa tanpa melewati Validator
+        $this->get(route('mahasiswa.search', ['q' => 'Biaya Wisuda']))
+            ->assertSee('Biaya wisuda terbaru Rp 750.000');
+    }
+
+    public function test_jalur_2_aturan_a_routes_to_active_data_entry_creator_and_isolates_other_units(): void
+    {
+        $deCreator = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'DE Pembuat');
+        $deColleague = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'DE Rekan');
+        $valUnit16 = $this->makeUser('validator', '16');
+        $valUnit11 = $this->makeUser('validator', '11');
+
+        $faq = $this->createPublishedQuestion($deCreator, '16', 'Aturan Skripsi FT', 'Jawaban Skripsi Lama');
+
+        // Validator unit lain (11) tidak boleh meminta pembaruan pada FAQ unit 16
+        $this->withSession($this->sessionFor($valUnit11))
+            ->post(route('pertanyaan.mintaPembaruan', $faq->id), [
+                'catatan_pembaruan' => 'Coba lintas unit',
+            ])
+            ->assertStatus(404);
+
+        // Validator unit 16 meminta pembaruan
+        $this->withSession($this->sessionFor($valUnit16))
+            ->post(route('pertanyaan.mintaPembaruan', $faq->id), [
+                'catatan_pembaruan' => 'Perbarui batas SKS skripsi',
+            ])
+            ->assertRedirect();
+
+        $faq->refresh();
+        $this->assertSame(Pertanyaan::STATUS_PEMBARUAN_PERLU, $faq->status_pembaruan);
+        $this->assertSame(Pertanyaan::MODE_PERSONAL, $faq->mode_penugasan);
+        $this->assertSame($deCreator->id, $faq->target_data_entry_id);
+
+        // Notifikasi hanya masuk ke pembuat awal
+        $this->assertDatabaseHas('notifikasis', [
+            'pertanyaan_id' => $faq->id,
+            'user_id' => $deCreator->id,
+            'unit' => '16',
+            'tipe' => 'perlu_pembaruan',
+        ]);
+        $this->assertDatabaseMissing('notifikasis', [
+            'pertanyaan_id' => $faq->id,
+            'user_id' => $deColleague->id,
+        ]);
+
+        // Rekan se-unit tidak boleh edit tugas personal ini
+        $this->withSession($this->sessionFor($deColleague))
+            ->get(route('pertanyaan.edit', $faq->id))
+            ->assertRedirect(route('pertanyaan.index'))
+            ->assertSessionHas('error');
+
+        // Pembuat awal bisa membuka edit
+        $this->withSession($this->sessionFor($deCreator))
+            ->get(route('pertanyaan.edit', $faq->id))
+            ->assertStatus(200)
+            ->assertSee('Perbarui batas SKS skripsi');
+    }
+
+    public function test_jalur_2_aturan_b_routes_to_antrean_bersama_unit_and_isolates_9_other_units(): void
+    {
+        $sa = $this->makeUser('super_admin', 'umum');
+        $deInactive = $this->makeUser('data_entry', '16', User::STATUS_NONAKTIF, 'DE Nonaktif');
+        $deUnit16A = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'DE 16 A');
+        $deUnit16B = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'DE 16 B');
+        $deUnit11 = $this->makeUser('data_entry', '11', User::STATUS_AKTIF, 'DE Unit 11');
+        $valUnit16 = $this->makeUser('validator', '16');
+
+        // Kasus 1: dibuat oleh Super Admin
+        $faqFromSA = $this->createPublishedQuestion($sa, '16', 'FAQ Buatan SA', 'Jawaban SA Lama');
+        // Kasus 2: dibuat oleh Data Entry yang kini sudah nonaktif
+        $faqFromInactive = $this->createPublishedQuestion($deInactive, '16', 'FAQ DE Nonaktif', 'Jawaban Inactive Lama');
+
+        foreach ([$faqFromSA, $faqFromInactive] as $faq) {
+            $this->withSession($this->sessionFor($valUnit16))
+                ->post(route('pertanyaan.mintaPembaruan', $faq->id), [
+                    'catatan_pembaruan' => 'Sesuaikan kebijakan semester baru',
+                ])
+                ->assertRedirect();
+
+            $faq->refresh();
+            $this->assertSame(Pertanyaan::MODE_ANTREAN_UNIT, $faq->mode_penugasan);
+            $this->assertNull($faq->target_data_entry_id);
+
+            // Kedua Data Entry aktif di unit 16 menerima notifikasi
+            $this->assertDatabaseHas('notifikasis', ['pertanyaan_id' => $faq->id, 'user_id' => $deUnit16A->id, 'unit' => '16']);
+            $this->assertDatabaseHas('notifikasis', ['pertanyaan_id' => $faq->id, 'user_id' => $deUnit16B->id, 'unit' => '16']);
+            // DE nonaktif dan unit lain (11) TIDAK menerima notifikasi
+            $this->assertDatabaseMissing('notifikasis', ['pertanyaan_id' => $faq->id, 'user_id' => $deInactive->id]);
+            $this->assertDatabaseMissing('notifikasis', ['pertanyaan_id' => $faq->id, 'user_id' => $deUnit11->id]);
+        }
+
+        // Kedua staf unit 16 melihat item Antrean Bersama Unit di dashboard mereka
+        $this->withSession($this->sessionFor($deUnit16A))
+            ->get(route('pertanyaan.index'))
+            ->assertStatus(200)
+            ->assertSee('FAQ Buatan SA')
+            ->assertSee('FAQ DE Nonaktif')
+            ->assertSee('Ambil &amp; Perbarui', false);
+
+        // Unit 11 sama sekali terisolasi dan tidak melihatnya
+        $this->withSession($this->sessionFor($deUnit11))
+            ->get(route('pertanyaan.index'))
+            ->assertStatus(200)
+            ->assertDontSee('FAQ Buatan SA')
+            ->assertDontSee('FAQ DE Nonaktif');
+    }
+
+    public function test_antrean_bersama_unit_claim_locks_other_colleagues_and_supports_release(): void
+    {
+        $sa = $this->makeUser('super_admin', 'umum');
+        $de1 = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'Andi Pertama');
+        $de2 = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'Budi Kedua');
+        $val = $this->makeUser('validator', '16');
+
+        $faq = $this->createPublishedQuestion($sa, '16', 'Aturan Praktikum', 'Jawaban Praktikum Lama');
+
+        $this->withSession($this->sessionFor($val))
+            ->post(route('pertanyaan.mintaPembaruan', $faq->id), [
+                'catatan_pembaruan' => 'Update jadwal lab',
+            ]);
+
+        // DE 1 mengambil tugas
+        $this->withSession($this->sessionFor($de1))
+            ->post(route('pertanyaan.ambilPembaruan', $faq->id))
+            ->assertRedirect(route('pertanyaan.edit', $faq->id));
+
+        // DE 2 tidak dapat mengambil lagi dan melihat status "Sudah diambil oleh Andi Pertama"
+        $this->withSession($this->sessionFor($de2))
+            ->post(route('pertanyaan.ambilPembaruan', $faq->id))
+            ->assertRedirect(route('pertanyaan.index'))
+            ->assertSessionHas('error');
+
+        $this->withSession($this->sessionFor($de2))
+            ->get(route('pertanyaan.index'))
+            ->assertStatus(200)
+            ->assertSee('Sudah diambil oleh Andi Pertama');
+
+        $this->withSession($this->sessionFor($de2))
+            ->get(route('pertanyaan.edit', $faq->id))
+            ->assertRedirect(route('pertanyaan.index'))
+            ->assertSessionHas('error');
+
+        // DE 1 melepaskan tugas, sehingga DE 2 bisa mengambil
+        $this->withSession($this->sessionFor($de1))
+            ->post(route('pertanyaan.lepasPembaruan', $faq->id))
+            ->assertRedirect();
+
+        $this->withSession($this->sessionFor($de2))
+            ->post(route('pertanyaan.ambilPembaruan', $faq->id))
+            ->assertRedirect(route('pertanyaan.edit', $faq->id));
+    }
+
+    public function test_full_jalur_2_approve_and_reject_cycle_with_locked_title_live_old_answer_and_history(): void
+    {
+        $sa = $this->makeUser('super_admin', 'umum');
+        $de = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'Dewi DataEntry');
+        $valOld = $this->makeUser('validator', '16', User::STATUS_AKTIF, 'Val Lama');
+        $valNew = $this->makeUser('validator', '16', User::STATUS_AKTIF, 'Val Baru');
+
+        $tagLama = Tag::create(['nama_tag' => 'lama']);
+        $faq = Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $sa->id,
+            'judul_pertanyaan' => 'Prosedur Yudisium FT',
+            'isi_jawaban' => 'Jawaban Yudisium Lama',
+            'status' => Pertanyaan::DISETUJUI,
+            'validator_id' => $valOld->id, // Simulasi validator siklus sebelumnya masih tercatat
+        ]);
+        $faq->tags()->sync([$tagLama->id]);
+
+        // 1. Validator minta pembaruan
+        $this->withSession($this->sessionFor($valNew))
+            ->post(route('pertanyaan.mintaPembaruan', $faq->id), [
+                'catatan_pembaruan' => 'Tambahkan syarat sertifikat TOEFL',
+            ]);
+
+        // 2. DE klaim tugas dari Antrean Bersama Unit
+        $this->withSession($this->sessionFor($de))
+            ->post(route('pertanyaan.ambilPembaruan', $faq->id));
+
+        // 3. DE kirim pembaruan (mencoba ubah judul tidak boleh mengubah judul live!)
+        $this->withSession($this->sessionFor($de))
+            ->put(route('pertanyaan.update', $faq->id), [
+                'judul_pertanyaan' => 'Judul Tidak Boleh Berubah',
+                'isi_jawaban' => 'Jawaban Yudisium Usulan 1 (kurang lengkap)',
+                'tags' => ['yudisium', 'toefl'],
+            ])
+            ->assertRedirect(route('pertanyaan.index'));
+
+        $faq->refresh();
+        // Judul & jawaban lama tetap tayang utuh selama menunggu Validator!
+        $this->assertSame('Prosedur Yudisium FT', $faq->judul_pertanyaan);
+        $this->assertSame('Jawaban Yudisium Lama', $faq->isi_jawaban);
+        $this->assertSame('Jawaban Yudisium Usulan 1 (kurang lengkap)', $faq->draft_jawaban);
+        $this->assertSame(['yudisium', 'toefl'], $faq->draft_tags);
+        $this->assertSame(Pertanyaan::STATUS_PEMBARUAN_MENUNGGU, $faq->status_pembaruan);
+        $this->assertSame($de->id, $faq->pembaruan_diperbarui_oleh);
+        $this->assertNull($faq->validator_id);
+        $this->assertTrue($faq->isLockedForDataEntry());
+
+        // Pencarian mahasiswa masih menampilkan jawaban lama
+        $this->get(route('mahasiswa.search', ['q' => 'Prosedur Yudisium']))
+            ->assertSee('Jawaban Yudisium Lama')
+            ->assertDontSee('Jawaban Yudisium Usulan 1');
+
+        // Edit kembali terkunci untuk DE
+        $this->withSession($this->sessionFor($de))
+            ->get(route('pertanyaan.edit', $faq->id))
+            ->assertRedirect(route('pertanyaan.index'))
+            ->assertSessionHas('error');
+
+        // Pertanyaan pembaruan yang sedang diperiksa Validator muncul di filter "Menunggu Validasi" pada dashboard Data Entry
+        $this->withSession($this->sessionFor($de))
+            ->get(route('pertanyaan.index', ['status' => 1]))
+            ->assertStatus(200)
+            ->assertViewHas('totalMenunggu', 1)
+            ->assertViewHas('pertanyaans', fn ($items) => $items->count() === 1 && $items->first()->id === $faq->id)
+            ->assertSee('Prosedur Yudisium FT')
+            ->assertSee('Pembaruan Ditinjau');
+
+        // 4. Validator klaim review & lihat perbandingan berdampingan
+        $this->withSession($this->sessionFor($valNew))
+            ->post(route('validator.ambilReview', $faq->id))
+            ->assertRedirect();
+
+        $this->withSession($this->sessionFor($valNew))
+            ->get(route('validator.show', $faq->id))
+            ->assertStatus(200)
+            ->assertSee('Jawaban Yudisium Lama')
+            ->assertSee('Jawaban Yudisium Usulan 1 (kurang lengkap)')
+            ->assertSee('Perbandingan Berdampingan');
+
+        // 5a. Validator menolak TANPA catatan harus gagal validasi
+        $this->withSession($this->sessionFor($valNew))
+            ->put(route('validator.updateStatus', $faq->id), [
+                'status' => Pertanyaan::DITOLAK,
+                'catatan_validator' => '',
+            ])
+            ->assertSessionHasErrors('catatan_validator');
+
+        // 5b. Validator menolak DENGAN catatan
+        $this->withSession($this->sessionFor($valNew))
+            ->put(route('validator.updateStatus', $faq->id), [
+                'status' => Pertanyaan::DITOLAK,
+                'catatan_validator' => 'Sebutkan skor minimum TOEFL 450',
+            ])
+            ->assertRedirect();
+
+        $faq->refresh();
+        $this->assertSame('Jawaban Yudisium Lama', $faq->isi_jawaban);
+        $this->assertSame(Pertanyaan::STATUS_PEMBARUAN_PERLU, $faq->status_pembaruan);
+        $this->assertSame('Sebutkan skor minimum TOEFL 450', $faq->catatan_validator);
+        $this->assertSame('Jawaban Yudisium Usulan 1 (kurang lengkap)', $faq->draft_jawaban);
+
+        // 6. DE memperbaiki ulang lalu kirim lagi
+        $this->withSession($this->sessionFor($de))
+            ->put(route('pertanyaan.update', $faq->id), [
+                'isi_jawaban' => 'Jawaban Yudisium Terbaru (TOEFL min 450)',
+                'tags' => ['yudisium', 'toefl'],
+            ])
+            ->assertRedirect(route('pertanyaan.index'));
+
+        // 7. Validator klaim review & menyetujui
+        $this->withSession($this->sessionFor($valNew))
+            ->post(route('validator.ambilReview', $faq->id));
+
+        $this->withSession($this->sessionFor($valNew))
+            ->put(route('validator.updateStatus', $faq->id), [
+                'status' => Pertanyaan::DISETUJUI,
+                'catatan_validator' => 'Sudah lengkap dan sesuai SK',
+            ])
+            ->assertRedirect();
+
+        $faq->refresh();
+        $this->assertSame(Pertanyaan::DISETUJUI, $faq->status);
+        $this->assertSame('Jawaban Yudisium Terbaru (TOEFL min 450)', $faq->isi_jawaban);
+        $this->assertNull($faq->status_pembaruan);
+        $this->assertNull($faq->draft_jawaban);
+        $this->assertNull($faq->draft_tags);
+        $this->assertTrue($faq->isLockedForDataEntry());
+        $this->assertSame(['toefl', 'yudisium'], $faq->tags()->orderBy('nama_tag')->pluck('nama_tag')->toArray());
+
+        // Riwayat arsip tercatat lengkap
+        $riwayat = RiwayatJawaban::where('pertanyaan_id', $faq->id)->firstOrFail();
+        $this->assertSame('Jawaban Yudisium Lama', $riwayat->jawaban_lama);
+        $this->assertSame('Jawaban Yudisium Terbaru (TOEFL min 450)', $riwayat->jawaban_baru);
+        $this->assertSame(RiwayatJawaban::JALUR_TERSTRUKTUR_UNIT, $riwayat->jalur_pembaruan);
+        $this->assertSame($de->id, $riwayat->user_id);
+        $this->assertSame($valNew->id, $riwayat->disetujui_oleh);
+
+        // Pencarian mahasiswa langsung menampilkan jawaban baru
+        $this->get(route('mahasiswa.search', ['q' => 'Prosedur Yudisium']))
+            ->assertSee('Jawaban Yudisium Terbaru (TOEFL min 450)');
+
+        // Setelah disetujui, tidak lagi muncul di filter "Menunggu Validasi" Data Entry
+        $this->withSession($this->sessionFor($de))
+            ->get(route('pertanyaan.index', ['status' => 1]))
+            ->assertStatus(200)
+            ->assertViewHas('totalMenunggu', 0)
+            ->assertViewHas('pertanyaans', fn ($items) => $items->count() === 0);
+    }
+
+    public function test_detail_page_isolates_units_and_shows_active_answer_with_chronological_history(): void
+    {
+        $de = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'Staf 16');
+        $val16 = $this->makeUser('validator', '16', User::STATUS_AKTIF, 'Validator 16');
+        $val11 = $this->makeUser('validator', '11', User::STATUS_AKTIF, 'Validator 11');
+        $sa = $this->makeUser('super_admin', 'umum', User::STATUS_AKTIF, 'Super Admin');
+
+        $faq = $this->createPublishedQuestion($de, '16', 'Aturan KRS', 'Jawaban KRS v3 (Terbaru)');
+
+        RiwayatJawaban::create([
+            'pertanyaan_id' => $faq->id,
+            'jawaban_lama' => 'Jawaban KRS v1 (Awal)',
+            'jawaban_baru' => 'Jawaban KRS v2',
+            'jalur_pembaruan' => RiwayatJawaban::JALUR_TERSTRUKTUR_UNIT,
+            'catatan_perubahan' => 'Perubahan gelombang 1',
+            'user_id' => $de->id,
+            'disetujui_oleh' => $val16->id,
+        ]);
+
+        RiwayatJawaban::create([
+            'pertanyaan_id' => $faq->id,
+            'jawaban_lama' => 'Jawaban KRS v2',
+            'jawaban_baru' => 'Jawaban KRS v3 (Terbaru)',
+            'jalur_pembaruan' => RiwayatJawaban::JALUR_LANGSUNG_SUPERADMIN,
+            'catatan_perubahan' => 'Perubahan mendesak rektorat',
+            'user_id' => $sa->id,
+            'disetujui_oleh' => $sa->id,
+        ]);
+
+        // Validator unit lain (11) diblokir dari halaman detail unit 16
+        $this->withSession($this->sessionFor($val11))
+            ->get(route('pertanyaan.show', $faq->id))
+            ->assertStatus(404);
+
+        // Pengelola unit terkait & Super Admin melihat jawaban aktif terbaru di atas dan daftar riwayat di bawah
+        $res = $this->withSession($this->sessionFor($sa))
+            ->get(route('pertanyaan.show', $faq->id))
+            ->assertStatus(200);
+
+        $res->assertSeeInOrder([
+            'JAWABAN AKTIF TERBARU',
+            'Jawaban KRS v3 (Terbaru)',
+            'RIWAYAT PERUBAHAN & REVISI',
+            'Versi Arsip #2',
+            'Jawaban KRS v2',
+            'Versi Arsip #1',
+            'Jawaban KRS v1 (Awal)',
+        ]);
+    }
+}

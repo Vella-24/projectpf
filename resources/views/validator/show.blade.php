@@ -124,34 +124,56 @@
             <!-- Section: Jawaban & Perbandingan Revisi -->
             <div class="mb-6 space-y-4">
                 @if($isPembaruan)
-                    <!-- Box Jawaban Lama Saat Ini -->
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                JAWABAN LAMA (SEDANG TAYANG DI MAHASISWA)
-                            </h4>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                Sedang Tayang
-                            </span>
-                        </div>
-                        <div class="text-sm leading-relaxed text-gray-700 bg-gray-50 p-4 rounded-xl border border-gray-200 whitespace-pre-line">
-                            {{ $pertanyaan->isi_jawaban }}
-                        </div>
+                    <div class="text-xs text-purple-800 bg-purple-50/70 border border-purple-200 rounded-xl px-4 py-2.5 flex items-center justify-between flex-wrap gap-2">
+                        <span>Disusun oleh: <strong>{{ $pertanyaan->pembaruanDiperbaruiOlehUser->name ?? $authorName }}</strong></span>
+                        <span class="font-semibold">Perbandingan Berdampingan (Side-by-Side)</span>
                     </div>
 
-                    <!-- Box Jawaban Baru yang Diajukan -->
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <h4 class="text-xs font-bold text-purple-700 uppercase tracking-wider flex items-center gap-1.5">
-                                <span>JAWABAN BARU (DIAJUKAN SESUAI KEBIJAKAN BARU)</span>
-                            </h4>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
-                                Diajukan Baru
-                            </span>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+                        <!-- Box Jawaban Lama Saat Ini (Kiri) -->
+                        <div class="flex flex-col bg-gray-50/80 p-4 rounded-2xl border border-gray-200">
+                            <div class="flex items-center justify-between gap-2 mb-2.5">
+                                <h4 class="text-xs font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    JAWABAN LAMA
+                                </h4>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    Sedang Tayang
+                                </span>
+                            </div>
+                            <div class="text-sm leading-relaxed text-gray-700 bg-white p-3.5 rounded-xl border border-gray-200/80 whitespace-pre-line flex-1">
+                                {{ $pertanyaan->isi_jawaban }}
+                            </div>
+                            @if($pertanyaan->tags && $pertanyaan->tags->count() > 0)
+                                <div class="mt-3 pt-2.5 border-t border-gray-200/70 flex flex-wrap gap-1.5">
+                                    @foreach($pertanyaan->tags as $t)
+                                        <span class="text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-semibold">#{{ $t->nama_tag }}</span>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
-                        <div class="text-sm leading-relaxed text-gray-800 bg-purple-50/20 border-purple-200/70 p-4 rounded-xl border whitespace-pre-line">
-                            {{ $pertanyaan->draft_jawaban }}
+
+                        <!-- Box Jawaban Baru yang Diajukan (Kanan) -->
+                        <div class="flex flex-col bg-purple-50/50 p-4 rounded-2xl border-2 border-purple-200">
+                            <div class="flex items-center justify-between gap-2 mb-2.5">
+                                <h4 class="text-xs font-bold text-purple-800 uppercase tracking-wider flex items-center gap-1.5">
+                                    <span>JAWABAN BARU</span>
+                                </h4>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                                    Usulan Kebijakan Baru
+                                </span>
+                            </div>
+                            <div class="text-sm leading-relaxed text-gray-900 bg-white p-3.5 rounded-xl border border-purple-200 whitespace-pre-line flex-1">
+                                {{ $pertanyaan->draft_jawaban }}
+                            </div>
+                            @if(is_array($pertanyaan->draft_tags) && count($pertanyaan->draft_tags) > 0)
+                                <div class="mt-3 pt-2.5 border-t border-purple-200/70 flex flex-wrap items-center gap-1.5">
+                                    <span class="text-[10px] font-bold text-purple-700">Tag Usulan:</span>
+                                    @foreach($pertanyaan->draft_tags as $tagNama)
+                                        <span class="text-[10px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 font-semibold">#{{ $tagNama }}</span>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
                     </div>
                 @else
@@ -169,39 +191,51 @@
                             </div>
                         </div>
 
-                        <!-- Box Jawaban Sebelumnya -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+                            <!-- Box Jawaban Sebelumnya -->
+                            <div class="flex flex-col bg-rose-50/30 p-4 rounded-2xl border border-rose-200/80">
+                                <div class="flex items-center justify-between mb-2">
+                                    <h4 class="text-xs font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                                        JAWABAN SEBELUMNYA
+                                    </h4>
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                                        Sebelum Revisi
+                                    </span>
+                                </div>
+                                <div class="text-sm leading-relaxed text-gray-600 bg-white p-3.5 rounded-xl border border-rose-100 whitespace-pre-line flex-1">
+                                    {{ $riwayatTerbaru->jawaban_lama }}
+                                </div>
+                            </div>
+
+                            <!-- Box Jawaban Baru -->
+                            <div class="flex flex-col bg-emerald-50/30 p-4 rounded-2xl border border-emerald-200/80">
+                                <div class="flex items-center justify-between mb-2">
+                                    <h4 class="text-xs font-bold text-emerald-700 uppercase tracking-wider flex items-center gap-1.5">
+                                        <span>JAWABAN BARU (HASIL REVISI)</span>
+                                    </h4>
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        Versi Terbaru
+                                    </span>
+                                </div>
+                                <div class="text-sm leading-relaxed text-gray-800 bg-white p-3.5 rounded-xl border border-emerald-100 whitespace-pre-line flex-1">
+                                    {{ $pertanyaan->isi_jawaban }}
+                                </div>
+                            </div>
+                        </div>
+                    @else
+                        <!-- Box Jawaban yang Diajukan -->
                         <div>
                             <div class="flex items-center justify-between mb-2">
-                                <h4 class="text-xs font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
-                                    JAWABAN SEBELUMNYA (VERSI LAMA)
+                                <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                                    <span>JAWABAN YANG DIAJUKAN</span>
                                 </h4>
-                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                                    Sebelum Revisi
-                                </span>
                             </div>
-                            <div class="text-sm leading-relaxed text-gray-600 bg-rose-50/20 p-4 rounded-xl border border-rose-200/70 whitespace-pre-line">
-                                {{ $riwayatTerbaru->jawaban_lama }}
+                            <div class="text-sm leading-relaxed text-gray-800 bg-gray-50/50 border-gray-100 p-4 rounded-xl border whitespace-pre-line">
+                                {{ $pertanyaan->isi_jawaban }}
                             </div>
                         </div>
                     @endif
-
-                    <!-- Box Jawaban Baru / Yang Diajukan -->
-                    <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <h4 class="text-xs font-bold {{ $hasRevisi ? 'text-emerald-700' : 'text-gray-400' }} uppercase tracking-wider flex items-center gap-1.5">
-                                <span>{{ $hasRevisi ? 'JAWABAN BARU (HASIL REVISI)' : 'JAWABAN YANG DIAJUKAN' }}</span>
-                            </h4>
-                            @if($hasRevisi)
-                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    Versi Terbaru
-                                </span>
-                            @endif
-                        </div>
-                        <div class="text-sm leading-relaxed text-gray-800 {{ $hasRevisi ? 'bg-emerald-50/20 border-emerald-200/70' : 'bg-gray-50/50 border-gray-100' }} p-4 rounded-xl border whitespace-pre-line">
-                            {{ $pertanyaan->isi_jawaban }}
-                        </div>
-                    </div>
                 @endif
 
                 @if($pertanyaan->riwayatJawaban->count() > 1)
@@ -330,12 +364,19 @@
         if (m) m.classList.add('hidden');
     }
 
+    const isPembaruanMode = @json($isPembaruan);
+
     function submitDecision(status) {
         const inputStatus = document.getElementById('inputStatus');
         if (inputStatus) inputStatus.value = status;
         if (status === 'ditolak' || status === 3 || status === '3') {
             const catatan = document.getElementById('detailCatatan')?.value.trim();
             if (!catatan) {
+                if (isPembaruanMode) {
+                    alert('Catatan penolakan wajib diisi agar Data Entry mengetahui perbaikan yang diperlukan.');
+                    document.getElementById('detailCatatan')?.focus();
+                    return;
+                }
                 if (!confirm('Anda belum memberikan catatan revisi untuk kontributor. Apakah Anda yakin ingin meminta revisi tanpa catatan?')) {
                     document.getElementById('detailCatatan')?.focus();
                     return;
