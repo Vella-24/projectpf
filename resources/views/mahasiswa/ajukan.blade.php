@@ -213,7 +213,7 @@
                         </div>
                     </div>
 
-                    <!-- Section 3: Email Mahasiswa (auto-fill dari NRP) -->
+                    <!-- Section 3: Email Mahasiswa -->
                     <div class="pt-2">
                         <label for="email_mahasiswa" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                             Email Mahasiswa (Aktif) <span class="text-rose-600">*</span>
@@ -225,10 +225,10 @@
                             required
                             readonly
                             value="{{ old('email_mahasiswa') }}" 
-                            placeholder="Otomatis terisi setelah NRP dimasukkan" 
-                            class="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#7C1224] text-xs sm:text-sm"
+                            placeholder="Terisi otomatis setelah NRP valid"
+                            class="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-blue-50 text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#7C1224] text-xs sm:text-sm"
                         >
-                        <p class="mt-1 text-[11px] text-gray-400">Email diisi otomatis berdasarkan NRP yang kamu masukkan.</p>
+                        <p class="mt-1 text-[11px] text-gray-400">Email otomatis dibuat dari NRP dan digunakan untuk balasan personal.</p>
                     </div>
 
                     <!-- Section 4: Isi Pertanyaan -->
@@ -295,27 +295,20 @@
 
         function updateEmailFromNrp(nrp) {
             const emailInput = document.getElementById('email_mahasiswa');
-            if (!emailInput) return;
             const clean = nrp.replace(/\D/g, '');
-            if (clean.length === 9) {
-                emailInput.value = `s${clean}@student.ubaya.ac.id`;
-            } else {
-                const serverOld = "{{ old('email_mahasiswa') }}";
-                if (!serverOld) {
-                    emailInput.value = '';
-                    emailInput.placeholder = 'Otomatis terisi setelah NRP dimasukkan';
-                }
-            }
+
+            emailInput.value = clean.length === 9 && facultyMapping[clean.substring(0, 2)]
+                ? `s${clean}@student.ubaya.ac.id`
+                : '';
         }
 
         function detectFaculty(val) {
             const clean = val.replace(/\D/g, '');
             const counter = document.getElementById('nrp-counter');
             if (counter) counter.innerText = `${clean.length}/9`;
-
             updateEmailFromNrp(clean);
 
-            if (clean.length === 9) {
+            if (clean.length === 9 && facultyMapping[clean.substring(0, 2)]) {
                 localStorage.setItem('askubaya_nrp', clean);
             }
 
@@ -361,7 +354,7 @@
 
         function saveNrpToStorage() {
             const nrpVal = (document.getElementById('nrp')?.value || '').replace(/\D/g, '');
-            if (nrpVal.length === 9) {
+            if (nrpVal.length === 9 && facultyMapping[nrpVal.substring(0, 2)]) {
                 localStorage.setItem('askubaya_nrp', nrpVal);
             }
         }
@@ -370,12 +363,6 @@
             const nrpInput = document.getElementById('nrp');
             if (nrpInput) {
                 detectFaculty(nrpInput.value);
-            }
-
-            const emailInput = document.getElementById('email_mahasiswa');
-            const serverOldEmail = "{{ old('email_mahasiswa') }}";
-            if (emailInput && serverOldEmail && !emailInput.value) {
-                emailInput.value = serverOldEmail;
             }
         });
     </script>

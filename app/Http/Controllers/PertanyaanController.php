@@ -8,6 +8,7 @@ use App\Models\Tag;
 use App\Models\RiwayatJawaban;
 use App\Models\Notifikasi;
 use App\Services\PembaruanKebijakanService;
+use App\Services\PertanyaanSimilarityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -1053,61 +1054,8 @@ class PertanyaanController extends Controller
      */
     protected function temukanPertanyaanMirip(string $judul, ?int $ignoreId = null, float $threshold = 70.0, string $targetUnit = 'umum'): ?array
     {
-        $cleanInput = $this->normalisasiTeks($judul);
-        if (mb_strlen($cleanInput, 'UTF-8') < 5) {
-            return null;
-        }
-
-        $query = Pertanyaan::select('id', 'judul_pertanyaan', 'fakultas')
-            ->where(function ($q) use ($targetUnit) {
-                $q->where('fakultas', $targetUnit)
-                  ->orWhere('fakultas', 'umum')
-                  ->orWhereNull('fakultas');
-            });
-
-        if ($ignoreId) {
-            $query->where('id', '!=', $ignoreId);
-        }
-
-        $pertanyaans = $query->get();
-        $topMatch = null;
-        $highestScore = 0;
-
-        foreach ($pertanyaans as $item) {
-            $cleanTarget = $this->normalisasiTeks($item->judul_pertanyaan);
-            if (empty($cleanTarget)) {
-                continue;
-            }
-
-            $str1 = mb_substr($cleanInput, 0, 255, 'UTF-8');
-            $str2 = mb_substr($cleanTarget, 0, 255, 'UTF-8');
-
-            $len1 = strlen($str1);
-            $len2 = strlen($str2);
-            $maxLen = max($len1, $len2);
-
-            if ($maxLen === 0) {
-                continue;
-            }
-
-            $dist = levenshtein($str1, $str2);
-            $levScore = (1 - ($dist / $maxLen)) * 100;
-
-            similar_text($str1, $str2, $simScore);
-            $score = max($levScore, $simScore);
-
-            if ($score >= $threshold && $score > $highestScore) {
-                $highestScore = $score;
-                $topMatch = [
-                    'id' => $item->id,
-                    'judul_pertanyaan' => $item->judul_pertanyaan,
-                    'fakultas' => $item->fakultas ?? 'umum',
-                    'kemiripan' => (int) round($score),
-                ];
-            }
-        }
-
-        return $topMatch;
+        return app(PertanyaanSimilarityService::class)
+            ->findSimilar($judul, $targetUnit, $ignoreId, $threshold);
     }
 
     /**

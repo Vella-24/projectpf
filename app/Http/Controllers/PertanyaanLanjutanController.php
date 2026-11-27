@@ -8,8 +8,11 @@ use App\Models\Tag;
 use App\Models\RiwayatJawaban;
 use App\Models\User;
 use App\Models\Notifikasi;
+use App\Services\PembaruanKebijakanService;
+use App\Services\PertanyaanSimilarityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class PertanyaanLanjutanController extends Controller
@@ -80,47 +83,19 @@ class PertanyaanLanjutanController extends Controller
         $targetUnit = $isUmum ? 'umum' : $faq->fakultas;
         $namaTargetUnit = \App\Helpers\FakultasHelper::getNamaByKode($targetUnit, true);
 
-        PertanyaanLanjutan::create([
-            'pertanyaan_id' => $faq->id,
-            'nama_mahasiswa' => $validated['nama_mahasiswa'] ?? null,
-            'nrp' => $validated['nrp'],
-            'fakultas' => $targetUnit,
-            'email_mahasiswa' => $validated['email_mahasiswa'],
-            'isi_pertanyaan' => $validated['isi_pertanyaan'],
-            'status' => PertanyaanLanjutan::BARU,
-        ]);
-
-        // Buat notifikasi ke Data Entry unit terkait & Super Admin
-        try {
-            $cuplikan = Str::limit($validated['isi_pertanyaan'], 80);
-            $deUsers = User::where('role', 'data_entry')
-                ->where(function ($q) use ($targetUnit) {
-                    $q->where('unit', $targetUnit);
-                    if ($targetUnit === 'umum') {
-                        $q->orWhereNull('unit');
-                    }
-                })->get();
-
-            foreach ($deUsers as $de) {
-                Notifikasi::create([
-                    'user_id' => $de->id,
-                    'role' => 'data_entry',
-                    'tipe' => 'pertanyaan_masuk',
-                    'judul' => 'Pertanyaan Lanjutan Baru (' . $namaTargetUnit . ')',
-                    'pesan' => "Mahasiswa NRP {$validated['nrp']} mengajukan pertanyaan lanjutan: \"{$cuplikan}\"",
-                    'link' => route('pertanyaanLanjutan.index'),
-                ]);
-            }
-
-            Notifikasi::create([
-                'user_id' => null,
-                'role' => 'super_admin',
-                'tipe' => 'pertanyaan_masuk',
-                'judul' => 'Pertanyaan Mahasiswa Masuk (' . $namaTargetUnit . ')',
-                'pesan' => "Pertanyaan baru untuk unit {$namaTargetUnit}: \"{$cuplikan}\"",
-                'link' => route('superadmin.pertanyaanLanjutan.index'),
+        DB::transaction(function () use ($faq, $validated, $targetUnit, $namaTargetUnit) {
+            $tiket = PertanyaanLanjutan::create([
+                'pertanyaan_id' => $faq->id,
+                'nama_mahasiswa' => $validated['nama_mahasiswa'] ?? null,
+                'nrp' => $validated['nrp'],
+                'fakultas' => $targetUnit,
+                'email_mahasiswa' => $validated['email_mahasiswa'],
+                'isi_pertanyaan' => $validated['isi_pertanyaan'],
+                'status' => PertanyaanLanjutan::BARU,
             ]);
-        } catch (\Throwable $e) {}
+
+            $this->notifyIncoming($tiket, 'lanjutan', $namaTargetUnit);
+        });
 
         return redirect()
             ->route('mahasiswa.index', ['nrp' => $validated['nrp']])
@@ -173,47 +148,19 @@ class PertanyaanLanjutanController extends Controller
         $targetUnit = $validated['tujuan_unit'] === 'umum' ? 'umum' : $kodeFakultas;
         $namaTargetUnit = \App\Helpers\FakultasHelper::getNamaByKode($targetUnit, true);
 
-        PertanyaanLanjutan::create([
-            'pertanyaan_id' => null,
-            'nama_mahasiswa' => $validated['nama_mahasiswa'] ?? null,
-            'nrp' => $validated['nrp'],
-            'email_mahasiswa' => $validated['email_mahasiswa'],
-            'fakultas' => $targetUnit,
-            'isi_pertanyaan' => $validated['isi_pertanyaan'],
-            'status' => PertanyaanLanjutan::BARU,
-        ]);
-
-        // Kirim notifikasi ke Data Entry unit terkait & Super Admin
-        try {
-            $cuplikan = Str::limit($validated['isi_pertanyaan'], 80);
-            $deUsers = User::where('role', 'data_entry')
-                ->where(function ($q) use ($targetUnit) {
-                    $q->where('unit', $targetUnit);
-                    if ($targetUnit === 'umum') {
-                        $q->orWhereNull('unit');
-                    }
-                })->get();
-
-            foreach ($deUsers as $de) {
-                Notifikasi::create([
-                    'user_id' => $de->id,
-                    'role' => 'data_entry',
-                    'tipe' => 'pertanyaan_masuk',
-                    'judul' => 'Pertanyaan Mahasiswa Baru (' . $namaTargetUnit . ')',
-                    'pesan' => "Mahasiswa NRP {$validated['nrp']} mengajukan pertanyaan baru: \"{$cuplikan}\"",
-                    'link' => route('pertanyaanLanjutan.index'),
-                ]);
-            }
-
-            Notifikasi::create([
-                'user_id' => null,
-                'role' => 'super_admin',
-                'tipe' => 'pertanyaan_masuk',
-                'judul' => 'Pertanyaan Mahasiswa Masuk (' . $namaTargetUnit . ')',
-                'pesan' => "Pertanyaan baru untuk unit {$namaTargetUnit}: \"{$cuplikan}\"",
-                'link' => route('superadmin.pertanyaanLanjutan.index'),
+        DB::transaction(function () use ($validated, $targetUnit, $namaTargetUnit) {
+            $tiket = PertanyaanLanjutan::create([
+                'pertanyaan_id' => null,
+                'nama_mahasiswa' => $validated['nama_mahasiswa'] ?? null,
+                'nrp' => $validated['nrp'],
+                'email_mahasiswa' => $validated['email_mahasiswa'],
+                'fakultas' => $targetUnit,
+                'isi_pertanyaan' => $validated['isi_pertanyaan'],
+                'status' => PertanyaanLanjutan::BARU,
             ]);
-        } catch (\Throwable $e) {}
+
+            $this->notifyIncoming($tiket, 'baru', $namaTargetUnit);
+        });
 
         return redirect()->route('mahasiswa.index', ['nrp' => $validated['nrp']])
             ->with('sukses', "Pertanyaanmu berhasil diajukan ke Unit {$namaTargetUnit}! Tim Data Entry akan segera meninjau dan merumuskan jawaban FAQ resmi.");
@@ -228,7 +175,8 @@ class PertanyaanLanjutanController extends Controller
         }
 
         $query = PertanyaanLanjutan::with([
-            'pertanyaan',
+            'pertanyaan.user',
+            'pertanyaan.kategori',
             'dataEntry',
             'faqBaru'
         ])->latest();
@@ -406,7 +354,12 @@ class PertanyaanLanjutanController extends Controller
         );
     }
 
-    public function simpanJawaban(Request $request, $id)
+    public function simpanJawaban(
+        Request $request,
+        $id,
+        PembaruanKebijakanService $pembaruanService,
+        PertanyaanSimilarityService $similarityService
+    )
     {
         $userRole = session('user.role');
         if (!in_array($userRole, ['data_entry', 'super_admin'])) {
@@ -415,6 +368,120 @@ class PertanyaanLanjutanController extends Controller
 
         $userUnit = session('user.unit', 'umum');
         $userId = session('user.id');
+
+        $validated = $request->validate([
+            'tindak_lanjut' => 'required|in:faq_baru,perbarui_faq_asal,email',
+        ]);
+        $tindakLanjut = $validated['tindak_lanjut'];
+        $routeIndex = $userRole === 'super_admin'
+            ? 'superadmin.pertanyaanLanjutan.index'
+            : 'pertanyaanLanjutan.index';
+
+        if ($tindakLanjut === 'email') {
+            $validated = $request->validate([
+                'jawaban_email' => 'required|string|max:5000',
+            ], [
+                'jawaban_email.required' => 'Tuliskan balasan personal yang akan dikirim melalui email.',
+            ]);
+
+            DB::transaction(function () use ($id, $userId, $userRole, $userUnit, $validated) {
+                $query = PertanyaanLanjutan::whereKey($id)->lockForUpdate();
+                if ($userRole === 'data_entry') {
+                    $query->where('fakultas', $userUnit);
+                }
+                $tugas = $query->firstOrFail();
+
+                if (
+                    (int) $tugas->data_entry_id !== (int) $userId
+                    || (int) $tugas->status !== PertanyaanLanjutan::SEDANG_DITANGANI
+                ) {
+                    abort(403, 'Kamu tidak boleh mengubah tugas ini.');
+                }
+
+                Mail::raw($validated['jawaban_email'], function ($message) use ($tugas) {
+                    $message->to($tugas->email_mahasiswa)
+                        ->subject('Tindak Lanjut Pertanyaan Mahasiswa - ASK UBAYA');
+                });
+
+                $tugas->update([
+                    'jawaban' => $validated['jawaban_email'],
+                    'jenis_tindak_lanjut' => 'email',
+                    'status' => PertanyaanLanjutan::DIJAWAB,
+                ]);
+            });
+
+            return redirect()->route($routeIndex)
+                ->with('sukses', 'Balasan berhasil dikirim ke email mahasiswa dan tiket ditandai selesai.');
+        }
+
+        if ($tindakLanjut === 'perbarui_faq_asal') {
+            $validated = $request->validate([
+                'isi_jawaban' => 'required|string',
+            ], [
+                'isi_jawaban.required' => 'Isi jawaban hasil pembaruan wajib diisi.',
+            ]);
+
+            DB::transaction(function () use ($id, $userId, $userRole, $userUnit, $validated, $pembaruanService) {
+                $query = PertanyaanLanjutan::whereKey($id)->lockForUpdate();
+                if ($userRole === 'data_entry') {
+                    $query->where('fakultas', $userUnit);
+                }
+                $tugas = $query->firstOrFail();
+
+                if (
+                    !$tugas->pertanyaan_id
+                    || (int) $tugas->data_entry_id !== (int) $userId
+                    || (int) $tugas->status !== PertanyaanLanjutan::SEDANG_DITANGANI
+                ) {
+                    abort(403, 'Tiket ini tidak memiliki FAQ asal yang dapat diperbarui.');
+                }
+
+                $faqAsal = Pertanyaan::whereKey($tugas->pertanyaan_id)
+                    ->where('fakultas', $tugas->fakultas)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if (
+                    (int) $faqAsal->status !== Pertanyaan::DISETUJUI
+                    || in_array($faqAsal->status_pembaruan, [
+                        Pertanyaan::STATUS_PEMBARUAN_PERLU,
+                        Pertanyaan::STATUS_PEMBARUAN_MENUNGGU,
+                    ], true)
+                ) {
+                    abort(409, 'FAQ asal sedang diproses untuk pembaruan lain.');
+                }
+
+                $faqAsal->update([
+                    'draft_jawaban' => $validated['isi_jawaban'],
+                    'draft_tags' => $faqAsal->tags()->pluck('nama_tag')->all(),
+                    'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_MENUNGGU,
+                    'mode_penugasan' => Pertanyaan::MODE_ANTREAN_UNIT,
+                    'target_data_entry_id' => null,
+                    'pembaruan_ditangani_oleh' => $userId,
+                    'pembaruan_diambil_pada' => now(),
+                    'pembaruan_diperbarui_oleh' => $userId,
+                    'catatan_pembaruan' => "Pembaruan dari tiket pertanyaan mahasiswa #{$tugas->id}.",
+                    'validator_id' => null,
+                    'review_diambil_pada' => null,
+                ]);
+
+                $pembaruanService->kirimNotifikasiValidatorUnit(
+                    $faqAsal,
+                    'pembaruan_menunggu',
+                    'Pembaruan Jawaban Menunggu Validasi',
+                    "Data Entry mengajukan pembaruan jawaban FAQ \"{$faqAsal->judul_pertanyaan}\" berdasarkan masukan tiket mahasiswa #{$tugas->id}.",
+                    route('validator.index', ['status' => 'pembaruan'])
+                );
+
+                $tugas->update([
+                    'jenis_tindak_lanjut' => 'perbarui_faq_asal',
+                    'status' => PertanyaanLanjutan::DIJAWAB,
+                ]);
+            });
+
+            return redirect()->route($routeIndex)
+                ->with('sukses', 'Pembaruan FAQ asal dikirim ke Validator. Jawaban lama tetap tayang sampai usulan disetujui.');
+        }
 
         $allowedActions = $userRole === 'super_admin' ? 'draft,kirim,terbitkan' : 'draft,kirim';
 
@@ -426,6 +493,29 @@ class PertanyaanLanjutanController extends Controller
             'tags' => 'nullable|array',
             'tags.*' => 'required|string|max:100',
         ]);
+
+        $ticketQuery = PertanyaanLanjutan::whereKey($id);
+        if ($userRole === 'data_entry') {
+            $ticketQuery->where('fakultas', $userUnit);
+        }
+        $ticketPreview = $ticketQuery->firstOrFail();
+        if (
+            (int) $ticketPreview->data_entry_id !== (int) $userId
+            || (int) $ticketPreview->status !== PertanyaanLanjutan::SEDANG_DITANGANI
+        ) {
+            abort(403, 'Kamu tidak boleh mengubah tugas ini.');
+        }
+        $kemiripan = $similarityService->findSimilar(
+            $validated['judul_pertanyaan'],
+            $ticketPreview->fakultas ?? $userUnit,
+            $ticketPreview->faq_baru_id ? (int) $ticketPreview->faq_baru_id : null
+        );
+        if ($kemiripan) {
+            $namaFakultas = \App\Helpers\FakultasHelper::getNamaByKode($kemiripan['fakultas'] ?? 'umum', true);
+            return back()->withInput()->withErrors([
+                'judul_pertanyaan' => "Pertanyaan ini terdeteksi mirip ({$kemiripan['kemiripan']}%) dengan FAQ \"{$kemiripan['judul_pertanyaan']}\" di {$namaFakultas}. Periksa FAQ tersebut sebelum membuat yang baru.",
+            ]);
+        }
 
         $statusBaru = Pertanyaan::DRAFT;
         if ($validated['aksi'] === 'terbitkan') {
@@ -523,6 +613,7 @@ class PertanyaanLanjutanController extends Controller
                 $idTags[] = $tag->id;
             }
             $faqBaru->tags()->sync(array_unique($idTags));
+            $tugas->update(['jenis_tindak_lanjut' => 'faq_baru']);
 
             // Jika langsung disetujui / diterbitkan (oleh Super Admin)
             if ($statusBaru === Pertanyaan::DISETUJUI) {
@@ -536,7 +627,6 @@ class PertanyaanLanjutanController extends Controller
         });
 
         $routeJawab = $userRole === 'super_admin' ? 'superadmin.pertanyaanLanjutan.jawab' : 'pertanyaanLanjutan.jawab';
-        $routeIndex = $userRole === 'super_admin' ? 'superadmin.pertanyaanLanjutan.index' : 'pertanyaanLanjutan.index';
 
         if ($statusBaru === Pertanyaan::DRAFT) {
             return redirect()
@@ -559,7 +649,7 @@ class PertanyaanLanjutanController extends Controller
     }
 
     /**
-     * Menutup pertanyaan lanjutan karena jawaban FAQ asal sudah cukup jelas.
+     * Menutup tiket dengan alasan yang dapat ditelusuri oleh staf unit.
      */
     public function tutup($id)
     {
@@ -568,6 +658,11 @@ class PertanyaanLanjutanController extends Controller
             abort(403);
         }
 
+        $validated = request()->validate([
+            'catatan_penutupan' => 'required|string|max:1000',
+        ], [
+            'catatan_penutupan.required' => 'Tuliskan alasan penutupan tiket.',
+        ]);
         $userUnit = session('user.unit', 'umum');
 
         $query = PertanyaanLanjutan::where('data_entry_id', session('user.id'))
@@ -578,12 +673,49 @@ class PertanyaanLanjutanController extends Controller
         }
 
         $tugas = $query->findOrFail($id);
-        $tugas->update(['status' => PertanyaanLanjutan::DITUTUP]);
+        $tugas->update([
+            'status' => PertanyaanLanjutan::DITUTUP,
+            'jenis_tindak_lanjut' => 'ditutup',
+            'catatan_penutupan' => $validated['catatan_penutupan'],
+        ]);
 
         $routeIndex = $userRole === 'super_admin' ? 'superadmin.pertanyaanLanjutan.index' : 'pertanyaanLanjutan.index';
 
         return redirect()
             ->route($routeIndex)
-            ->with('sukses', 'Pertanyaan berhasil ditutup. Jawaban FAQ asal dianggap sudah mencukupi.');
+            ->with('sukses', 'Tiket berhasil ditutup dengan alasan yang tercatat.');
+    }
+
+    private function notifyIncoming(PertanyaanLanjutan $tiket, string $jenis, string $namaTargetUnit): void
+    {
+        $cuplikan = Str::limit($tiket->isi_pertanyaan_bersih, 80);
+        $deUsers = User::where('role', 'data_entry')
+            ->where('status', User::STATUS_AKTIF)
+            ->where(function ($query) use ($tiket) {
+                $query->where('unit', $tiket->fakultas);
+                if ($tiket->fakultas === 'umum') {
+                    $query->orWhereNull('unit');
+                }
+            })->get();
+
+        foreach ($deUsers as $de) {
+            Notifikasi::create([
+                'user_id' => $de->id,
+                'role' => 'data_entry',
+                'tipe' => 'pertanyaan_masuk',
+                'judul' => ($jenis === 'lanjutan' ? 'Pertanyaan Lanjutan Baru (' : 'Pertanyaan Mahasiswa Baru (') . $namaTargetUnit . ')',
+                'pesan' => "Mahasiswa NRP {$tiket->nrp} mengajukan pertanyaan: \"{$cuplikan}\"",
+                'link' => route('pertanyaanLanjutan.index'),
+            ]);
+        }
+
+        Notifikasi::create([
+            'user_id' => null,
+            'role' => 'super_admin',
+            'tipe' => 'pertanyaan_masuk',
+            'judul' => 'Pertanyaan Mahasiswa Masuk (' . $namaTargetUnit . ')',
+            'pesan' => "Pertanyaan baru untuk unit {$namaTargetUnit}: \"{$cuplikan}\"",
+            'link' => route('superadmin.pertanyaanLanjutan.index'),
+        ]);
     }
 }

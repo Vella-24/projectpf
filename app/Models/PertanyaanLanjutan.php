@@ -24,7 +24,9 @@ class PertanyaanLanjutan extends Model
         'data_entry_id',
         'status',
         'diambil_pada',
-        'jawaban'
+        'jawaban',
+        'jenis_tindak_lanjut',
+        'catatan_penutupan',
     ];
 
     /**

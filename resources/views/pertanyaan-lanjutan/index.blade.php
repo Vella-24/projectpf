@@ -246,6 +246,9 @@
                                 <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full {{ $itemFak === 'umum' ? 'bg-blue-50 text-blue-700 border border-blue-100' : 'bg-rose-50 text-[#741228] border border-rose-100' }}">
                                     {{ $itemFak === 'umum' ? '🏛️' : '🎓' }} {{ $namaItemFak }}
                                 </span>
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-bold">
+                                    {{ $item->pertanyaan_id ? 'Jalur A · Lanjutan Q&A' : 'Jalur B · Pertanyaan Baru' }}
+                                </span>
 
                                 @if ((int)$item->status === \App\Models\PertanyaanLanjutan::BARU)
                                     <span class="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 text-xs font-bold px-3 py-1 rounded-full">
@@ -285,12 +288,23 @@
                             <!-- FAQ TERKAIT -->
                             <div class="mt-3 bg-[#FFF7F8] border border-rose-100 rounded-2xl p-3.5">
                                 <p class="text-[11px] font-bold uppercase tracking-wide text-[#741228] mb-1">
-                                    FAQ Terkait
+                                    {{ $item->pertanyaan_id ? 'Q&A Asal' : 'Pertanyaan Baru' }}
                                 </p>
                                 <p class="text-sm text-gray-700">
-                                    {{ $item->pertanyaan->judul_pertanyaan ?? 'FAQ tidak tersedia' }}
+                                    {{ $item->pertanyaan->judul_pertanyaan ?? 'Tidak ada Q&A asal untuk tiket ini.' }}
                                 </p>
+                                @if($item->pertanyaan)
+                                    <p class="mt-1 text-xs text-gray-500">
+                                        Penyusun awal: {{ $item->pertanyaan->user->name ?? 'Tidak diketahui' }}
+                                    </p>
+                                @endif
                             </div>
+
+                            @if($item->catatan_penutupan)
+                                <div class="mt-3 rounded-xl bg-amber-50 border border-amber-100 p-3 text-xs text-amber-900">
+                                    <strong>Alasan penutupan:</strong> {{ $item->catatan_penutupan }}
+                                </div>
+                            @endif
 
                         </div>
 

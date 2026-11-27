@@ -375,7 +375,7 @@
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 
                 <!-- Left Column: Accordion Questions (8 cols) -->
-                <div class="lg:col-span-8 space-y-4">
+                <div class="lg:col-span-12 space-y-4">
                     @forelse($pertanyaans as $index => $item)
                         @php
                             $catName = $item->kategori->nama_kategori ?? 'UMUM';
@@ -461,9 +461,10 @@
                                         </div>
                                     @endif
                                 </div>
+                            </div>
 
-                                <!-- Accordion Footer Bar -->
-                                <div class="bg-gray-50/70 border-t border-gray-100 px-4 sm:px-5 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:pl-16 text-[11px] text-gray-500">
+                            <!-- Feedback Bar remains visible when the answer accordion is collapsed -->
+                            <div class="bg-gray-50/70 border-t border-gray-100 px-4 sm:px-5 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:pl-16 text-[11px] text-gray-500">
                                     <div class="flex items-center gap-2">
                                         <span>Diperbarui {{ $item->updated_at ? $item->updated_at->diffForHumans() : '2 hari lalu' }}</span>
                                     </div>
@@ -482,18 +483,10 @@
                                             </button>
                                             <a href="{{ route('mahasiswa.pertanyaanLanjutan.create', array_merge(['id' => $item->id], $nrp ? ['nrp' => $nrp] : [])) }}"
                                             class="feedback-btn-no px-2.5 py-0.5 rounded-full border border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-white text-[11px] font-semibold transition shadow-2xs">
-                                                Tidak
+                                                Tidak Membantu
                                             </a>
-                                            <!-- <button 
-                                                type="button" 
-                                                onclick="submitFeedback('{{ $item->id }}', 'no')" 
-                                                class="feedback-btn-no px-3 py-1 rounded-full border border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-white text-xs font-semibold transition shadow-2xs"
-                                            >
-                                                Tidak
-                                            </button> -->
                                         </div>
                                     </div>
-                                </div>
                             </div>
                         </div>
                     @empty
@@ -507,7 +500,7 @@
                             <p class="text-sm text-gray-500 max-w-sm mx-auto mb-6">
                                 Belum ada jawaban yang cocok dengan pencarian kata kunci atau filter kamu.
                             </p>
-                            <a href="{{ route('mahasiswa.index') }}" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#7C1224] text-white text-sm font-semibold hover:bg-[#5C0A19] transition">
+                            <a href="{{ route('mahasiswa.index', array_filter(['nrp' => $nrp])) }}" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#7C1224] text-white text-sm font-semibold hover:bg-[#5C0A19] transition">
                                 Lihat Semua Pertanyaan
                             </a>
                         </div>
@@ -521,34 +514,17 @@
                     @endif
                 </div>
 
-                <!-- Right Column: Sidebar (4 cols) -->
-                <aside class="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
-
-                    <!-- Sidebar Card: Question Prompt CTA Card -->
-                    <div class="bg-white rounded-3xl p-7 border border-gray-200/90 shadow-xs text-center flex flex-col items-center">
-                        <!-- Thick Burgundy Question Mark Circle Illustration -->
-                        <div class="w-36 h-36 mx-auto my-3 flex items-center justify-center">
-                            <svg class="w-36 h-36 text-[#7C1224]" viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <circle cx="80" cy="80" r="66" stroke="currentColor" stroke-width="13" fill="transparent"/>
-                                <path d="M68 64C68 56 73 50 81 50C88 50 94 55 94 62C94 68 90 71 85 75C79 79 76 83 76 89H86C86 85 88 83 93 79C99 74 104 69 104 60C104 48 93 40 80 40C67 40 58 49 58 64H68ZM81 106C84.3 106 87 103.3 87 100C87 96.7 84.3 94 81 94C77.7 94 75 96.7 75 100C75 103.3 77.7 106 81 106Z" fill="currentColor"/>
-                            </svg>
-                        </div>
-
-                        <h3 class="text-xl font-extrabold text-gray-900 tracking-tight mt-3">
-                            Belum menemukan jawaban?
-                        </h3>
-                        <p class="text-sm text-gray-500 mt-2 leading-relaxed">
-                            Kirimkan pertanyaan baru untuk membantu kami memperkaya pusat informasi.
-                        </p>
-
-                        <a 
-                            href="{{ route('mahasiswa.ajukan', ['nrp' => $nrp]) }}" 
-                            class="w-full mt-6 py-3 px-4 rounded-xl border border-gray-200 hover:border-[#7C1224] hover:text-[#7C1224] text-sm font-bold text-gray-800 bg-white transition shadow-xs inline-flex items-center justify-center gap-2 active:scale-98">
-                            <span>Ajukan pertanyaan</span>
-                        </a>
-                    </div>
-
-                </aside>
+            </div>
+            <div class="mt-8 rounded-2xl border border-rose-100 bg-white px-5 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h3 class="font-bold text-gray-900">Belum menemukan jawaban yang sesuai?</h3>
+                    <p class="mt-1 text-sm text-gray-500">Ajukan pertanyaan baru ke fakultasmu atau unit Umum/Pusat.</p>
+                </div>
+                <a
+                    href="{{ route('mahasiswa.ajukan', array_filter(['nrp' => $nrp, 'pertanyaan' => request('q')])) }}"
+                    class="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#7C1224] px-5 py-3 text-sm font-bold text-white hover:bg-[#5C0A19] transition">
+                    Ajukan pertanyaan baru
+                </a>
             </div>
         </section>
         @endif

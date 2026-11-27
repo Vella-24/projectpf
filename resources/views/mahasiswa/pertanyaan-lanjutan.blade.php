@@ -179,7 +179,7 @@
                         </div>
                     </div>
 
-                    <!-- Section 2: Email Mahasiswa (auto-fill dari NRP) -->
+                    <!-- Section 2: Email Mahasiswa -->
                     <div>
                         <label for="email_mahasiswa" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                             Email Mahasiswa (Aktif) <span class="text-rose-600">*</span>
@@ -191,10 +191,10 @@
                             required
                             readonly
                             value="{{ old('email_mahasiswa') }}" 
-                            placeholder="Otomatis terisi setelah NRP dimasukkan"
-                            class="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#7C1224]"
+                            placeholder="Terisi otomatis setelah NRP valid"
+                            class="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-blue-50 text-gray-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#7C1224]"
                         >
-                        <p class="mt-1 text-[11px] text-gray-400">Email diisi otomatis berdasarkan NRP yang kamu masukkan.</p>
+                        <p class="mt-1 text-[11px] text-gray-400">Email otomatis dibuat dari NRP dan digunakan untuk balasan personal.</p>
                     </div>
 
                     <!-- Section 3: Pertanyaan Lanjutan -->
@@ -269,33 +269,24 @@
 
         function updateEmailFromNrp(nrp) {
             const emailInput = document.getElementById('email_mahasiswa');
-            if (!emailInput) return;
             const clean = nrp.replace(/\D/g, '');
-            if (clean.length === 9) {
-                emailInput.value = `s${clean}@student.ubaya.ac.id`;
-            } else {
-                // Hanya kosongkan jika tidak ada old value dari server
-                const serverOld = "{{ old('email_mahasiswa') }}";
-                if (!serverOld) {
-                    emailInput.value = '';
-                    emailInput.placeholder = 'Otomatis terisi setelah NRP dimasukkan';
-                }
-            }
+
+            emailInput.value = clean.length === 9 && facultyMapping[clean.substring(0, 2)]
+                ? `s${clean}@student.ubaya.ac.id`
+                : '';
         }
 
         function handleNrpInput(val) {
             const clean = val.replace(/\D/g, '');
             const counter = document.getElementById('nrp-counter');
             if (counter) counter.innerText = `${clean.length}/9`;
+            updateEmailFromNrp(clean);
 
             const banner = document.getElementById('unit-status-banner');
             const submitBtn = document.getElementById('btnSubmitPertanyaan');
 
-            // Auto-fill email berdasarkan NRP
-            updateEmailFromNrp(clean);
-
             // Simpan ke localStorage jika valid 9 digit
-            if (clean.length === 9) {
+            if (clean.length === 9 && facultyMapping[clean.substring(0, 2)]) {
                 localStorage.setItem('askubaya_nrp', clean);
             }
 
@@ -418,7 +409,7 @@
             const nrpInput = document.getElementById('nrp');
             const cleanNrp = (nrpInput?.value || '').replace(/\D/g, '');
 
-            if (cleanNrp.length === 9) {
+            if (cleanNrp.length === 9 && facultyMapping[cleanNrp.substring(0, 2)]) {
                 localStorage.setItem('askubaya_nrp', cleanNrp);
             }
 
@@ -442,16 +433,8 @@
         document.addEventListener('DOMContentLoaded', function() {
             const nrpInput = document.getElementById('nrp');
             if (nrpInput) {
-                // Jalankan validasi & auto-fill email sesuai NRP yang ada (kosong jika tidak ada dari halaman awal)
+                // Jalankan validasi untuk NRP yang sudah terisi dari halaman utama.
                 handleNrpInput(nrpInput.value);
-            }
-
-            // Jika email sudah ada dari old() Laravel (misalnya setelah error validasi),
-            // pastikan tetap tampil meski NRP belum 9 digit
-            const emailInput = document.getElementById('email_mahasiswa');
-            const serverOldEmail = "{{ old('email_mahasiswa') }}";
-            if (emailInput && serverOldEmail && !emailInput.value) {
-                emailInput.value = serverOldEmail;
             }
         });
     </script>

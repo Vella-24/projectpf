@@ -36,10 +36,12 @@ return new class extends Migration
         }
 
         // Ubah pertanyaan_id pada pertanyaan_lanjutans menjadi nullable jika mahasiswa mengajukan pertanyaan baru independen
-        try {
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            Schema::table('pertanyaan_lanjutans', function (Blueprint $table) {
+                $table->foreignId('pertanyaan_id')->nullable()->change();
+            });
+        } else {
             DB::statement("ALTER TABLE pertanyaan_lanjutans MODIFY pertanyaan_id BIGINT UNSIGNED NULL");
-        } catch (\Throwable $e) {
-            // Abaikan jika sudah nullable
         }
     }
 

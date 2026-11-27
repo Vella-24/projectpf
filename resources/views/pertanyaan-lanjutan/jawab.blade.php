@@ -117,6 +117,21 @@
 
         @csrf
 
+        <input type="hidden" name="tindak_lanjut" id="tindakLanjut" value="{{ old('tindak_lanjut', 'faq_baru') }}">
+
+        <div class="mb-7">
+            <label for="pilihTindakLanjut" class="block text-sm font-bold text-gray-900 mb-2">Tindak Lanjut Tiket</label>
+            <select id="pilihTindakLanjut" class="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm">
+                <option value="faq_baru" {{ old('tindak_lanjut', 'faq_baru') === 'faq_baru' ? 'selected' : '' }}>Buat Q&A baru untuk dipublikasikan</option>
+                @if($tugas->pertanyaan)
+                    <option value="perbarui_faq_asal" {{ old('tindak_lanjut') === 'perbarui_faq_asal' ? 'selected' : '' }}>Perbarui jawaban Q&A asal dan kirim ke Validator</option>
+                @endif
+                <option value="email" {{ old('tindak_lanjut') === 'email' ? 'selected' : '' }}>Balas khusus melalui email mahasiswa</option>
+            </select>
+            <p class="mt-2 text-xs text-gray-500">Tiket dapat ditutup dengan alasan tanpa mengubah Q&A.</p>
+        </div>
+
+        <div id="faqDetailsFields">
         <div class="flex items-center gap-3 mb-6">
             <span class="w-9 h-9 rounded-full bg-[#741228] text-white flex items-center justify-center font-bold">
                 2
@@ -170,11 +185,13 @@
         </div>
         @endif
 
+        </div>
+
         <!-- ISI JAWABAN -->
-        <div class="mb-7">
+        <div class="mb-7" id="faqAnswerField">
             <label for="isi_jawaban"
                    class="block text-sm font-bold text-gray-900 mb-2">
-                Jawaban yang Diajukan
+                <span id="labelJawaban">Jawaban yang Diajukan</span>
                 <span class="text-red-600">*</span>
             </label>
 
@@ -182,14 +199,23 @@
                 id="isi_jawaban"
                 name="isi_jawaban"
                 rows="8"
-                required
                 placeholder="Tuliskan jawaban yang jelas, ringkas, dan mudah dipahami mahasiswa..."
+                data-faq-asal="{{ $tugas->pertanyaan?->isi_jawaban }}"
                 class="w-full px-5 py-4 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] text-sm resize-y"
             >{{ old('isi_jawaban', $tugas->faqBaru->isi_jawaban ?? '') }}</textarea>
         </div>
 
+        <div class="mb-7 hidden" id="emailAnswerField">
+            <label for="jawaban_email" class="block text-sm font-bold text-gray-900 mb-2">
+                Balasan Email <span class="text-red-600">*</span>
+            </label>
+            <textarea id="jawaban_email" name="jawaban_email" rows="7" maxlength="5000"
+                      placeholder="Tuliskan balasan personal untuk mahasiswa..."
+                      class="w-full px-5 py-4 rounded-2xl border border-gray-200 text-sm">{{ old('jawaban_email') }}</textarea>
+        </div>
+
         <!-- KATA KUNCI -->
-        <div class="mb-9">
+        <div class="mb-9" id="faqTagsField">
 
             <label for="input-tag"
                    class="block text-sm font-bold text-gray-900 mb-2">
@@ -251,7 +277,7 @@
 
             <button type="submit"
                     onclick="document.getElementById('aksiJawaban').value='draft'"
-                    class="px-6 py-3 rounded-xl border border-gray-200 text-sm font-bold text-gray-800 hover:bg-gray-50 cursor-pointer">
+                    class="faq-draft-action px-6 py-3 rounded-xl border border-gray-200 text-sm font-bold text-gray-800 hover:bg-gray-50 cursor-pointer">
                 Simpan Draft
             </button>
 
@@ -259,35 +285,43 @@
                 {{-- Tombol khusus Super Admin --}}
                 <button type="submit"
                         onclick="document.getElementById('aksiJawaban').value='terbitkan'"
-                        class="px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
+                        class="faq-submit-action faq-publish-action px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
                     ✓ Simpan & Publikasikan
                 </button>
             @else
                 {{-- Tombol khusus Data Entry --}}
                 <button type="submit"
                         onclick="document.getElementById('aksiJawaban').value='kirim'"
-                        class="px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
+                        class="faq-submit-action px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
                     Kirim untuk Validasi →
                 </button>
             @endif
 
         </div>
 
+        <button type="submit" id="emailSubmitButton"
+                class="hidden px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm">
+            Kirim Balasan & Selesaikan Tiket
+        </button>
+
     </form>
 
     {{-- Form Tutup — TERPISAH dari form utama agar tidak perlu isi jawaban --}}
     <form action="{{ route($routePrefix . 'tutup', $tugas->id) }}" method="POST"
-          onsubmit="return confirm('Yakin menutup pertanyaan ini? Jawaban FAQ asal dianggap sudah cukup jelas.')">
+          onsubmit="return confirm('Yakin menutup pertanyaan ini? Alasan penutupan akan tercatat pada tiket.')">
         @csrf
         @method('PATCH')
-        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3">
             <div>
-                <p class="text-sm font-bold text-amber-800">Jawaban FAQ asal sudah cukup jelas?</p>
-                <p class="text-xs text-amber-700 mt-0.5">Klik tombol ini untuk menutup pertanyaan tanpa perlu menulis jawaban baru.</p>
+                <p class="text-sm font-bold text-amber-800">Tutup tiket tanpa perubahan Q&A</p>
+                <p class="text-xs text-amber-700 mt-0.5">Catat alasan, misalnya informasi sudah jelas pada FAQ asal atau isi pertanyaan tidak dapat ditindaklanjuti.</p>
             </div>
+            <textarea name="catatan_penutupan" rows="2" required maxlength="1000"
+                      placeholder="Alasan penutupan tiket..."
+                      class="w-full px-4 py-3 rounded-xl border border-amber-200 text-sm">{{ old('catatan_penutupan') }}</textarea>
             <button type="submit"
-                    class="shrink-0 px-6 py-3 rounded-xl border border-amber-400 bg-white text-sm font-bold text-amber-800 hover:bg-amber-100 transition cursor-pointer">
-                Tutup Pertanyaan Ini
+                    class="px-6 py-3 rounded-xl border border-amber-400 bg-white text-sm font-bold text-amber-800 hover:bg-amber-100 transition cursor-pointer">
+                Tutup Tiket dengan Alasan
             </button>
         </div>
     </form>
@@ -298,6 +332,55 @@
 
 @section('scripts')
 <script>
+    const tindakLanjutSelect = document.getElementById('pilihTindakLanjut');
+    const tindakLanjutInput = document.getElementById('tindakLanjut');
+    const faqDetailsFields = document.getElementById('faqDetailsFields');
+    const faqAnswerField = document.getElementById('faqAnswerField');
+    const faqTagsField = document.getElementById('faqTagsField');
+    const emailAnswerField = document.getElementById('emailAnswerField');
+    const faqAnswerInput = document.getElementById('isi_jawaban');
+    const emailAnswerInput = document.getElementById('jawaban_email');
+    const labelJawaban = document.getElementById('labelJawaban');
+
+    function updateResolutionFields() {
+        const mode = tindakLanjutSelect.value;
+        tindakLanjutInput.value = mode;
+        const isEmail = mode === 'email';
+        const isFaqUpdate = mode === 'perbarui_faq_asal';
+
+        faqDetailsFields.classList.toggle('hidden', isEmail || isFaqUpdate);
+        faqTagsField.classList.toggle('hidden', isEmail || isFaqUpdate);
+        faqAnswerField.classList.toggle('hidden', isEmail);
+        emailAnswerField.classList.toggle('hidden', !isEmail);
+        faqAnswerInput.required = !isEmail;
+        emailAnswerInput.required = isEmail;
+        labelJawaban.textContent = isFaqUpdate ? 'Jawaban Q&A Asal yang Diperbarui' : 'Jawaban yang Diajukan';
+
+        faqDetailsFields.querySelectorAll('input, select').forEach(input => {
+            input.disabled = isEmail || isFaqUpdate;
+        });
+        faqTagsField.querySelectorAll('input').forEach(input => {
+            input.disabled = isEmail || isFaqUpdate;
+        });
+        if (isFaqUpdate && !faqAnswerInput.value) {
+            faqAnswerInput.value = faqAnswerInput.dataset.faqAsal || '';
+        }
+        document.querySelectorAll('.faq-draft-action').forEach(button => {
+            button.classList.toggle('hidden', isEmail || isFaqUpdate);
+        });
+        document.querySelectorAll('.faq-submit-action').forEach(button => {
+            button.classList.toggle('hidden', isEmail);
+        });
+        document.querySelectorAll('.faq-publish-action').forEach(button => {
+            button.classList.toggle('hidden', isFaqUpdate);
+        });
+        document.getElementById('emailSubmitButton').classList.toggle('hidden', !isEmail);
+        document.getElementById('aksiJawaban').value = isFaqUpdate ? 'kirim' : 'draft';
+    }
+
+    tindakLanjutSelect.addEventListener('change', updateResolutionFields);
+    updateResolutionFields();
+
     const inputTag = document.getElementById('input-tag');
     const tombolTambah = document.getElementById('tambah-tag');
     const daftarTag = document.getElementById('daftar-tag');

@@ -65,14 +65,10 @@ class PembaruanKebijakanDanArsipTest extends TestCase
         (require base_path('database/migrations/2026_11_20_203000_drop_isi_jawaban_from_riwayat_jawaban_table.php'))->up();
         (require base_path('database/migrations/2026_11_21_150000_add_pembaruan_to_pertanyaans_table.php'))->up();
         (require base_path('database/migrations/2026_11_21_150100_create_notifikasis_table.php'))->up();
-
-        Schema::table('pertanyaan_lanjutans', function (Blueprint $table) {
-            $table->string('fakultas', 50)->default('umum')->index();
-            $table->string('nrp', 20)->nullable();
-            $table->string('nama_mahasiswa', 150)->nullable();
-        });
-
+        (require base_path('database/migrations/2026_11_22_000000_add_unit_to_users_and_update_pertanyaan_lanjutans.php'))->up();
+        (require base_path('database/migrations/2026_11_22_000001_add_nama_mahasiswa_to_pertanyaan_lanjutans.php'))->up();
         (require base_path('database/migrations/2026_11_28_000000_upgrade_pembaruan_kebijakan_and_arsip_system.php'))->up();
+        (require base_path('database/migrations/2026_11_29_000000_add_follow_up_resolution_to_pertanyaan_lanjutans.php'))->up();
 
         $this->kategori = Kategori::create([
             'nama_kategori' => 'Akademik',
@@ -171,7 +167,9 @@ class PembaruanKebijakanDanArsipTest extends TestCase
         // Mahasiswa bisa mencari sebelum diarsipkan
         $this->get(route('mahasiswa.search', ['q' => 'Kebijakan Cuti Lama']))
             ->assertStatus(200)
-            ->assertSee('Kebijakan Cuti Lama');
+            ->assertSee('Kebijakan Cuti Lama')
+            ->assertSee('Tidak Membantu')
+            ->assertSee('Belum menemukan jawaban yang sesuai?');
 
         // Super Admin tidak boleh menghapus pertanyaan yang sudah disetujui maupun yang sudah diarsipkan
         $this->withSession($this->sessionFor($sa))
@@ -652,5 +650,148 @@ class PembaruanKebijakanDanArsipTest extends TestCase
             'Versi Arsip #1',
             'Jawaban KRS v1 (Awal)',
         ]);
+    }
+
+    public function test_new_student_question_is_routed_to_the_selected_unit_and_notifies_active_staff(): void
+    {
+        $activeStaff = $this->makeUser('data_entry', '16', User::STATUS_AKTIF);
+        $inactiveStaff = $this->makeUser('data_entry', '16', User::STATUS_NONAKTIF);
+
+        $this->post(route('mahasiswa.ajukan.store'), [
+            'nrp' => '161234567',
+            'email_mahasiswa' => 'mahasiswa@example.test',
+            'tujuan_unit' => 'fakultas',
+            'isi_pertanyaan' => 'Bagaimana proses pengajuan surat praktik?',
+        ])->assertRedirect(route('mahasiswa.index', ['nrp' => '161234567']));
+
+        $ticket = \App\Models\PertanyaanLanjutan::firstOrFail();
+        $this->assertNull($ticket->pertanyaan_id);
+        $this->assertSame('16', $ticket->fakultas);
+        $this->assertDatabaseHas('notifikasis', ['user_id' => $activeStaff->id, 'tipe' => 'pertanyaan_masuk']);
+        $this->assertDatabaseMissing('notifikasis', ['user_id' => $inactiveStaff->id, 'tipe' => 'pertanyaan_masuk']);
+
+        $this->post(route('mahasiswa.ajukan.store'), [
+            'nrp' => '991234567',
+            'email_mahasiswa' => 'mahasiswa@example.test',
+            'tujuan_unit' => 'umum',
+            'isi_pertanyaan' => 'Bagaimana cara mengajukan beasiswa?',
+        ])->assertSessionHasErrors('nrp');
+
+        $this->assertDatabaseCount('pertanyaan_lanjutans', 1);
+    }
+
+    public function test_follow_up_mismatch_is_rejected_and_keeps_student_question_out_of_the_queue(): void
+    {
+        $faq = $this->createPublishedQuestion(null, '16');
+
+        $this->from(route('mahasiswa.pertanyaanLanjutan.create', $faq->id))
+            ->post(route('mahasiswa.pertanyaanLanjutan.store'), [
+                'pertanyaan_id' => $faq->id,
+                'nrp' => '121234567',
+                'email_mahasiswa' => 'mahasiswa@example.test',
+                'isi_pertanyaan' => 'Apakah kebijakan ini berlaku di Fakultas Hukum?',
+            ])
+            ->assertRedirect(route('mahasiswa.pertanyaanLanjutan.create', $faq->id))
+            ->assertSessionHasErrors('nrp')
+            ->assertSessionHas('mismatch');
+
+        $this->assertDatabaseCount('pertanyaan_lanjutans', 0);
+    }
+
+    public function test_data_entry_can_submit_origin_faq_update_for_validation_without_replacing_live_answer(): void
+    {
+        $staff = $this->makeUser('data_entry', '16');
+        $faq = $this->createPublishedQuestion($staff, '16', 'Kebijakan praktik', 'Jawaban yang sedang tayang');
+        $ticket = \App\Models\PertanyaanLanjutan::create([
+            'pertanyaan_id' => $faq->id,
+            'email_mahasiswa' => 'mahasiswa@example.test',
+            'nrp' => '161234567',
+            'isi_pertanyaan' => 'Bagian syarat praktik masih membingungkan.',
+            'fakultas' => '16',
+            'data_entry_id' => $staff->id,
+            'status' => \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI,
+        ]);
+
+        $this->withSession($this->sessionFor($staff))
+            ->get(route('pertanyaanLanjutan.index'))
+            ->assertOk()
+            ->assertSee('Jalur A')
+            ->assertSee($staff->name);
+
+        $this->withSession($this->sessionFor($staff))
+            ->get(route('pertanyaanLanjutan.jawab', $ticket->id))
+            ->assertOk()
+            ->assertSee('Perbarui jawaban Q')
+            ->assertSee('Balas khusus melalui email mahasiswa');
+
+        $this->withSession($this->sessionFor($staff))
+            ->post(route('pertanyaanLanjutan.simpanJawaban', $ticket->id), [
+                'tindak_lanjut' => 'perbarui_faq_asal',
+                'isi_jawaban' => 'Jawaban yang diperjelas untuk mahasiswa.',
+            ])
+            ->assertRedirect(route('pertanyaanLanjutan.index'));
+
+        $faq->refresh();
+        $ticket->refresh();
+        $this->assertSame('Jawaban yang sedang tayang', $faq->isi_jawaban);
+        $this->assertSame('Jawaban yang diperjelas untuk mahasiswa.', $faq->draft_jawaban);
+        $this->assertSame(\App\Models\Pertanyaan::STATUS_PEMBARUAN_MENUNGGU, $faq->status_pembaruan);
+        $this->assertSame(\App\Models\PertanyaanLanjutan::DIJAWAB, (int) $ticket->status);
+        $this->assertDatabaseHas('notifikasis', [
+            'role' => 'validator',
+            'pertanyaan_id' => $faq->id,
+            'tipe' => 'pembaruan_menunggu',
+        ]);
+    }
+
+    public function test_data_entry_can_send_a_personal_email_and_complete_the_ticket(): void
+    {
+        $staff = $this->makeUser('data_entry', '16');
+        $ticket = \App\Models\PertanyaanLanjutan::create([
+            'pertanyaan_id' => null,
+            'email_mahasiswa' => 'mahasiswa@example.test',
+            'nrp' => '161234567',
+            'isi_pertanyaan' => 'Saya mengalami kendala khusus saat mengisi formulir.',
+            'fakultas' => '16',
+            'data_entry_id' => $staff->id,
+            'status' => \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI,
+        ]);
+        \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once();
+
+        $this->withSession($this->sessionFor($staff))
+            ->post(route('pertanyaanLanjutan.simpanJawaban', $ticket->id), [
+                'tindak_lanjut' => 'email',
+                'jawaban_email' => 'Silakan hubungi bagian akademik untuk bantuan lebih lanjut.',
+            ])
+            ->assertRedirect(route('pertanyaanLanjutan.index'));
+
+        $ticket->refresh();
+        $this->assertSame(\App\Models\PertanyaanLanjutan::DIJAWAB, (int) $ticket->status);
+        $this->assertSame('email', $ticket->jenis_tindak_lanjut);
+        $this->assertSame('Silakan hubungi bagian akademik untuk bantuan lebih lanjut.', $ticket->jawaban);
+    }
+
+    public function test_data_entry_must_record_a_reason_when_closing_a_ticket(): void
+    {
+        $staff = $this->makeUser('data_entry', '16');
+        $ticket = \App\Models\PertanyaanLanjutan::create([
+            'pertanyaan_id' => null,
+            'email_mahasiswa' => 'mahasiswa@example.test',
+            'nrp' => '161234567',
+            'isi_pertanyaan' => 'Pertanyaan yang tidak jelas.',
+            'fakultas' => '16',
+            'data_entry_id' => $staff->id,
+            'status' => \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI,
+        ]);
+
+        $this->withSession($this->sessionFor($staff))
+            ->patch(route('pertanyaanLanjutan.tutup', $ticket->id), [
+                'catatan_penutupan' => 'Isi pertanyaan belum jelas untuk ditindaklanjuti.',
+            ])
+            ->assertRedirect(route('pertanyaanLanjutan.index'));
+
+        $ticket->refresh();
+        $this->assertSame(\App\Models\PertanyaanLanjutan::DITUTUP, (int) $ticket->status);
+        $this->assertSame('Isi pertanyaan belum jelas untuk ditindaklanjuti.', $ticket->catatan_penutupan);
     }
 }
