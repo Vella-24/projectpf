@@ -7,6 +7,7 @@ use App\Http\Controllers\ValidatorController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\ActivationController;
+use App\Http\Controllers\PengaturanController;
 use App\Http\Controllers\PertanyaanLanjutanController;
 use App\Http\Middleware\CheckRole;
 
@@ -57,6 +58,12 @@ Route::get('/logout', [LoginController::class, 'logout']);
 // Aktivasi akun pengguna baru & pengaturan password mandiri
 Route::get('/aktivasi/{token}', [ActivationController::class, 'show'])->name('activation.show');
 Route::post('/aktivasi/{token}', [ActivationController::class, 'activate'])->name('activation.activate');
+
+// Pengaturan Akun & Ganti Password (semua role login)
+Route::middleware(CheckRole::class . ':data_entry,validator,super_admin')->group(function () {
+    Route::get('/pengaturan', [PengaturanController::class, 'editPassword'])->name('pengaturan.password');
+    Route::put('/pengaturan/password', [PengaturanController::class, 'updatePassword'])->name('pengaturan.password.update');
+});
 
 // Detail Pertanyaan (terisolasi unit untuk Data Entry & Validator, lintas unit untuk Super Admin)
 Route::get('/pertanyaan/{pertanyaan}', [PertanyaanController::class, 'show'])
