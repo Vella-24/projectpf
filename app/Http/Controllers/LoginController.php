@@ -12,19 +12,42 @@ class LoginController extends Controller
     public function login()
     {
         if (session()->has('user')) {
-            $role = session('user.role');
-
-            if ($role === 'validator') {
-                return redirect()->route('validator.index');
-            } elseif ($role === 'super_admin') {
-                return redirect()->route('superadmin.index');
-            } elseif ($role === 'data_entry') {
-                return redirect()->route('pertanyaan.index');
+            if ($redirect = self::redirectByRole((string) session('user.role'))) {
+                return $redirect;
             }
         }
 
         return view('auth.login');
         // supaya kalau habis login, gak bisa kembali ke halaman login, jadi nya kalo buak tab baru langsung ke buka sesuai dengan role nya yang sedang login
+    }
+
+    public static function establishSession(Request $request, object $user): void
+    {
+        $request->session()->regenerate(true);
+
+        DB::table('users')
+            ->where('id', $user->id)
+            ->update([
+                'session_id' => $request->session()->getId(),
+            ]);
+
+        $request->session()->put('user', [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->role,
+            'unit' => $user->unit ?? 'umum',
+        ]);
+    }
+
+    public static function redirectByRole(string $role)
+    {
+        return match ($role) {
+            'validator' => redirect()->route('validator.index'),
+            'super_admin' => redirect()->route('superadmin.index'),
+            'data_entry' => redirect()->route('pertanyaan.index'),
+            default => null,
+        };
     }
 
     public function prosesLogin(Request $request)
@@ -90,21 +113,7 @@ class LoginController extends Controller
                 return false;
             }
 
-            $request->session()->regenerate();
-
-            DB::table('users')
-                ->where('id', $user->id)
-                ->update([
-                    'session_id' => $request->session()->getId()
-                ]);
-
-            $request->session()->put('user', [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => $user->role,
-                'unit' => $user->unit ?? 'umum',
-            ]);
+            self::establishSession($request, $user);
 
             return true;
         });
@@ -117,16 +126,9 @@ class LoginController extends Controller
                 ->withInput($request->only('email'));
         }
 
-        if ($user->role === 'validator') {
-            return redirect()->route('validator.index');
+        if ($redirect = self::redirectByRole((string) $user->role)) {
+            return $redirect;
         }
-
-        elseif ($user->role === 'super_admin') {
-            return redirect()->route('superadmin.index');
-        }
-        elseif ($user->role === 'data_entry') {
-            return redirect()->route('pertanyaan.index');
-        };
     }
 
     public function logout(Request $request)

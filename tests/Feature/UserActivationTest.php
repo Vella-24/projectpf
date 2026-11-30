@@ -173,7 +173,7 @@ class UserActivationTest extends TestCase
         $this->assertFalse(session()->has('user'));
     }
 
-    public function test_user_can_activate_account_once_and_login_with_new_password(): void
+    public function test_user_can_activate_account_once_and_is_automatically_logged_in(): void
     {
         Config::set('mail.default', 'log');
 
@@ -188,6 +188,9 @@ class UserActivationTest extends TestCase
         $activationUrl = session('one_time_activation.url');
         $path = parse_url($activationUrl, PHP_URL_PATH);
 
+        // Simulasikan user membuka link aktivasi di browser miliknya (tanpa sesi Super Admin)
+        $this->withSession([])->flushSession();
+
         $getForm = $this->get($path);
         $getForm->assertStatus(200);
         $getForm->assertSee('Dewi Lestari');
@@ -198,7 +201,8 @@ class UserActivationTest extends TestCase
             'password_confirmation' => 'Rahasia123!',
         ]);
 
-        $submit->assertRedirect('/login');
+        // Setelah mengisi password baru, user langsung login dan diarahkan ke dashboard sesuai role
+        $submit->assertRedirect(route('validator.index'));
         $submit->assertSessionHas('sukses');
 
         $user = User::where('email', 'dewi@ubaya.ac.id')->firstOrFail();
@@ -207,18 +211,57 @@ class UserActivationTest extends TestCase
         $this->assertTrue(Hash::check('Rahasia123!', $user->password));
         $this->assertNull($user->activation_token);
         $this->assertNull($user->activation_token_expires_at);
+        $this->assertNotNull($user->session_id);
+        $this->assertSame($user->id, session('user.id'));
+        $this->assertSame('validator', session('user.role'));
+        $this->assertSame('16', session('user.unit'));
+
+        // Karena sudah langsung login, mengunjungi /login otomatis mengarah ke dashboard role
+        $this->get('/login')->assertRedirect(route('validator.index'));
 
         // Token tidak dapat digunakan untuk kedua kalinya
         $revisit = $this->get($path);
         $revisit->assertStatus(200);
         $revisit->assertSee('Link Aktivasi Tidak Valid');
 
-        // User sekarang bisa login menggunakan password yang baru diatur
+        // Simulasikan browser mengirim cookie sesi hasil auto-login saat logout, lalu login ulang
+        $sessionCookie = $submit->getCookie(config('session.cookie'), false);
+        $this->withUnencryptedCookie(config('session.cookie'), $sessionCookie->getValue())
+            ->get('/logout')
+            ->assertRedirect('/login');
+        $user->refresh();
+        $this->assertNull($user->session_id);
+
         $login = $this->post('/login', [
             'email' => 'dewi@ubaya.ac.id',
             'password' => 'Rahasia123!',
         ]);
         $login->assertRedirect(route('validator.index'));
+    }
+
+    public function test_activating_user_with_data_entry_role_redirects_to_data_entry_dashboard(): void
+    {
+        $plainToken = str_repeat('c', 64);
+        $user = User::create([
+            'name' => 'Staff Baru',
+            'email' => 'staffbaru@ubaya.ac.id',
+            'password' => null,
+            'role' => 'data_entry',
+            'unit' => '16',
+            'status' => User::STATUS_BELUM_AKTIF,
+            'activation_token' => hash('sha256', $plainToken),
+            'activation_token_expires_at' => now()->addHours(24),
+        ]);
+
+        $submit = $this->post(route('activation.activate', ['token' => $plainToken]), [
+            'password' => 'PasswordKuat123',
+            'password_confirmation' => 'PasswordKuat123',
+        ]);
+
+        $submit->assertRedirect(route('pertanyaan.index'));
+        $submit->assertSessionHas('sukses');
+        $this->assertSame($user->id, session('user.id'));
+        $this->assertSame('data_entry', session('user.role'));
     }
 
     public function test_expired_activation_token_is_rejected(): void

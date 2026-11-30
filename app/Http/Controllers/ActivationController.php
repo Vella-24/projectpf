@@ -41,18 +41,28 @@ class ActivationController extends Controller
         }
 
         $hashedToken = hash('sha256', $token);
+        $previousUserId = $request->session()->get('user.id');
+        $previousSessionId = $request->session()->getId();
 
-        $activated = DB::transaction(function () use ($hashedToken, $validated) {
+        $activatedUser = DB::transaction(function () use ($hashedToken, $validated, $previousUserId, $previousSessionId) {
             $user = User::where('activation_token', $hashedToken)
                 ->lockForUpdate()
                 ->first();
 
             if (!$user || !$user->isBelumAktif()) {
-                return false;
+                return null;
             }
 
             if (!$user->activation_token_expires_at || now()->gt($user->activation_token_expires_at)) {
-                return false;
+                return null;
+            }
+
+            // Jika sebelumnya ada akun lain yang login di browser ini, bersihkan session_id lamanya
+            if ($previousUserId && (int) $previousUserId !== (int) $user->id) {
+                DB::table('users')
+                    ->where('id', $previousUserId)
+                    ->where('session_id', $previousSessionId)
+                    ->update(['session_id' => null]);
             }
 
             $user->password = Hash::make($validated['password']);
@@ -62,11 +72,20 @@ class ActivationController extends Controller
             $user->activation_token_expires_at = null;
             $user->save();
 
-            return true;
+            return $user;
         });
 
-        if (!$activated) {
+        if (!$activatedUser) {
             return redirect()->route('activation.show', ['token' => $token]);
+        }
+
+        LoginController::establishSession($request, $activatedUser);
+
+        if ($redirect = LoginController::redirectByRole((string) $activatedUser->role)) {
+            return $redirect->with(
+                'sukses',
+                'Akun Anda berhasil diaktivasi dan Anda telah masuk ke sistem.'
+            );
         }
 
         return redirect('/login')->with(

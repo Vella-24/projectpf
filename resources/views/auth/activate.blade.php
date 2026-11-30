@@ -202,7 +202,7 @@
                 </div>
 
                 <button type="submit" class="submit-button">
-                    Aktifkan Akun &amp; Simpan Password
+                    Aktifkan Akun &amp; Masuk
                 </button>
             </form>
         @elseif($state === 'expired')
