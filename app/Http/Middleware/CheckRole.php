@@ -13,13 +13,13 @@ class CheckRole
      *
      * @param  Closure(Request): (Response)  $next
      */
-    public function handle(Request $request, Closure $next, $role): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         if (!session()->has('user')) {
             return redirect('/login');
         }
 
-        if (session('user.role') != $role) {
+        if (!in_array(session('user.role'), $roles, true)) {
             return redirect('/login');
         }
 
