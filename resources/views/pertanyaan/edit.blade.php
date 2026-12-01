@@ -209,33 +209,32 @@
                            class="w-full px-4 py-3 {{ $pertanyaan->is_perlu_pembaruan ? 'bg-gray-100 text-gray-600 cursor-not-allowed' : 'bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228]' }} rounded-2xl border border-gray-200 text-xs sm:text-sm font-medium placeholder-gray-400 transition shadow-sm">
 
                     @if(!$pertanyaan->is_perlu_pembaruan)
-                    <!-- Peringatan Kemiripan Fuzzy (Levenshtein Distance) - BLOKIR INPUT DUPLIKAT -->
+                    <!-- Peringatan Kemiripan Fuzzy (Levenshtein Distance) -->
                     <div id="kemiripan-wrapper" class="hidden mt-3">
-                        <div class="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs shadow-md transition-all">
+                        <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-xs shadow-md transition-all">
                             <div class="flex items-start gap-3">
-                                <span class="p-2 rounded-xl bg-rose-100 text-rose-700 shrink-0 mt-0.5">
+                                <span class="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0 mt-0.5">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                        <circle cx="12" cy="12" r="9" />
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                     </svg>
                                 </span>
                                 <div class="space-y-1">
-                                    <p class="font-extrabold text-rose-900 text-sm" id="kemiripan-title">
-                                        ⛔ Pertanyaan Serupa Terdeteksi (Penyimpanan Diblokir)!
+                                    <p class="font-extrabold text-amber-900 text-sm" id="kemiripan-title">
+                                        ⚠️ Pertanyaan Serupa Terdeteksi!
                                     </p>
-                                    <p class="text-xs text-rose-800 leading-relaxed font-medium" id="kemiripan-desc">
-                                        Sistem mendeteksi pertanyaan ini serupa dengan data lain yang sudah ada di unit Anda atau unit Umum. Penyimpanan diblokir untuk mencegah data ganda. Silakan ubah rumusan pertanyaan Anda.
+                                    <p class="text-xs text-amber-800 leading-relaxed font-medium" id="kemiripan-desc">
+                                        Sistem mendeteksi pertanyaan ini memiliki kemiripan dengan data lain yang sudah ada di unit Anda atau unit Umum. Anda tetap dapat menyimpan draft atau mengirimkannya untuk divalidasi.
                                     </p>
                                 </div>
                             </div>
 
                             <!-- Daftar Pertanyaan Mirip -->
-                            <div id="daftar-pertanyaan-mirip" class="mt-3 space-y-2 border-t border-rose-200 pt-3">
+                            <div id="daftar-pertanyaan-mirip" class="mt-3 space-y-2 border-t border-amber-200 pt-3">
                                 <!-- Render dinamis via JS -->
                             </div>
 
-                            <div class="mt-3 pt-2.5 border-t border-rose-200 text-[11px] text-rose-700 font-medium">
-                                🛑 <em>Penyimpanan tidak dapat dilanjutkan hingga pertanyaan diubah dan tidak lagi serupa dengan data di atas.</em>
+                            <div class="mt-3 pt-2.5 border-t border-amber-200 text-[11px] text-amber-700 font-medium">
+                                💡 <em>Silakan periksa pertanyaan serupa di atas sebelum melanjutkan, atau sesuaikan rumusan pertanyaan Anda jika diperlukan.</em>
                             </div>
                         </div>
                     </div>
@@ -439,11 +438,6 @@
 <script>
     // Penanganan tombol Simpan Draf vs Kirim untuk Validasi
     function submitDenganStatus(statusBaru) {
-        if (adaKemiripanTerdeteksi) {
-            alert('Pertanyaan tidak dapat disimpan karena terdeteksi serupa dengan pertanyaan yang sudah ada pada unit Anda atau unit Umum. Silakan ubah rumusan pertanyaan agar tidak duplikat.');
-            document.getElementById('judul_pertanyaan').focus();
-            return;
-        }
         if (statusBaru === 'draft') statusBaru = 0;
         if (statusBaru === 'menunggu_validasi') statusBaru = 1;
         document.getElementById('input-status').value = statusBaru;
