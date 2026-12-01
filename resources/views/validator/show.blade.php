@@ -16,7 +16,37 @@
             $timeString = $pertanyaan->created_at->format('d M Y, H:i');
         }
     }
-    $statusLabel = (int)$pertanyaan->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI ? 'Menunggu Validasi' : ((int)$pertanyaan->status === \App\Models\Pertanyaan::DISETUJUI ? 'Disetujui' : ((int)$pertanyaan->status === \App\Models\Pertanyaan::DITOLAK ? 'Perlu Revisi' : 'Draft'));
+    $isPembaruan = $pertanyaan->status_pembaruan === \App\Models\Pertanyaan::STATUS_PEMBARUAN_MENUNGGU;
+    $isPerluPembaruan = $pertanyaan->status_pembaruan === \App\Models\Pertanyaan::STATUS_PEMBARUAN_PERLU;
+    $isRejectedInitial = (int) $pertanyaan->status === \App\Models\Pertanyaan::DITOLAK;
+    $isMenungguDE = $isPerluPembaruan || $isRejectedInitial;
+
+    $deAssigneeText = null;
+    if ($isPerluPembaruan) {
+        if ($pertanyaan->pembaruanDitanganiOlehUser) {
+            $deAssigneeText = 'Sedang dikerjakan oleh ' . $pertanyaan->pembaruanDitanganiOlehUser->name;
+        } elseif ($pertanyaan->targetDataEntry) {
+            $deAssigneeText = 'Ditugaskan ke ' . $pertanyaan->targetDataEntry->name . ' (belum diambil)';
+        } else {
+            $deAssigneeText = 'Menunggu diambil di Antrean Bersama Unit';
+        }
+    } elseif ($isRejectedInitial) {
+        $creatorIsActiveDE = $pertanyaan->user
+            && $pertanyaan->user->role === 'data_entry'
+            && $pertanyaan->user->status === \App\Models\User::STATUS_AKTIF;
+        $deAssigneeText = $creatorIsActiveDE
+            ? 'Menunggu revisi dari ' . $pertanyaan->user->name
+            : 'Masuk Antrean Bersama Unit (Menunggu Revisi DE)';
+    }
+
+    $statusLabel = match (true) {
+        $isPembaruan => 'Pembaruan Diajukan',
+        $isPerluPembaruan => 'Perlu Pembaruan DE',
+        $isRejectedInitial => 'Menunggu Revisi DE',
+        (int) $pertanyaan->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI => 'Menunggu Validasi',
+        (int) $pertanyaan->status === \App\Models\Pertanyaan::DISETUJUI => 'Disetujui',
+        default => 'Draft',
+    };
 
     $isUmum = !$pertanyaan->fakultas || $pertanyaan->fakultas === 'umum';
     $fakultasKode = $pertanyaan->fakultas ?? 'umum';
@@ -43,8 +73,8 @@
 @section('content')
     <div class="max-w-4xl mx-auto">
         <div class="mb-5">
-            <a href="{{ route('validator.index') }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-[#741228] hover:text-[#5e0d1f] transition">
-                &larr; Kembali ke Daftar Validasi
+            <a href="{{ route('validator.index', ['status' => $isMenungguDE ? 'menunggu_data_entry' : 'perlu_ditinjau']) }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-[#741228] hover:text-[#5e0d1f] transition">
+                &larr; Kembali ke Antrean Validasi
             </a>
         </div>
 
@@ -59,8 +89,24 @@
                         <span>Sasaran: {{ $pertanyaan->nama_fakultas }}</span>
                     </span>
                 </div>
-                <span class="inline-flex items-center gap-1.5 text-xs font-semibold {{ (int)$pertanyaan->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI ? 'text-amber-700 bg-amber-50 border-amber-200/60' : ((int)$pertanyaan->status === \App\Models\Pertanyaan::DISETUJUI ? 'text-emerald-700 bg-emerald-50 border-emerald-200/60' : 'text-rose-700 bg-rose-50 border-rose-200/60') }} px-2.5 py-1 rounded-full border">
-                    <span class="w-1.5 h-1.5 rounded-full {{ (int)$pertanyaan->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI ? 'bg-amber-500' : ((int)$pertanyaan->status === \App\Models\Pertanyaan::DISETUJUI ? 'bg-emerald-500' : 'bg-rose-500') }}"></span>
+                @php
+                    $showStatusColor = $isPembaruan
+                        ? 'text-purple-700 bg-purple-50 border-purple-200/60'
+                        : ($isPerluPembaruan
+                            ? 'text-orange-700 bg-orange-50 border-orange-200/60'
+                            : ($isRejectedInitial
+                                ? 'text-rose-700 bg-rose-50 border-rose-200/60'
+                                : ((int)$pertanyaan->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI ? 'text-amber-700 bg-amber-50 border-amber-200/60' : 'text-emerald-700 bg-emerald-50 border-emerald-200/60')));
+                    $showDotColor = $isPembaruan
+                        ? 'bg-purple-500'
+                        : ($isPerluPembaruan
+                            ? 'bg-orange-500'
+                            : ($isRejectedInitial
+                                ? 'bg-rose-500'
+                                : ((int)$pertanyaan->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI ? 'bg-amber-500' : 'bg-emerald-500')));
+                @endphp
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold {{ $showStatusColor }} px-2.5 py-1 rounded-full border">
+                    <span class="w-1.5 h-1.5 rounded-full {{ $showDotColor }}"></span>
                     {{ $statusLabel }}
                 </span>
             </div>
@@ -96,7 +142,6 @@
             @php
                 $riwayatTerbaru = $pertanyaan->riwayatJawaban->first();
                 $hasRevisi = $riwayatTerbaru && !empty($riwayatTerbaru->jawaban_lama);
-                $isPembaruan = $pertanyaan->status_pembaruan === \App\Models\Pertanyaan::STATUS_PEMBARUAN_MENUNGGU;
             @endphp
 
             @if($isPembaruan)
@@ -266,7 +311,31 @@
                 @endif
             </div>
 
-            @if((int)$pertanyaan->status === 2 && !$isPembaruan)
+            @if($isMenungguDE)
+                <!-- Banner Menunggu Tindak Lanjut Data Entry -->
+                <div class="mt-6 p-5 rounded-2xl border {{ $isPerluPembaruan ? 'bg-orange-50 border-orange-200 text-orange-950' : 'bg-rose-50 border-rose-200 text-rose-950' }} space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h4 class="text-sm font-extrabold flex items-center gap-2">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>{{ $isPerluPembaruan ? 'Menunggu Tindak Lanjut Data Entry (Pembaruan Kebijakan)' : 'Menunggu Revisi dari Data Entry' }}</span>
+                        </h4>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {{ $isPerluPembaruan ? 'bg-orange-200/80 text-orange-950' : 'bg-rose-200/80 text-rose-950' }}">
+                            {{ $deAssigneeText }}
+                        </span>
+                    </div>
+                    <p class="text-xs bg-white/80 p-3 rounded-xl border border-black/5">
+                        <span class="font-semibold">{{ $isPerluPembaruan ? 'Arahan perubahan:' : 'Catatan revisi Validator:' }}</span>
+                        <strong>{{ $isPerluPembaruan ? ($pertanyaan->catatan_pembaruan ?: '-') : ($pertanyaan->catatan_validator ?: '-') }}</strong>
+                    </p>
+                    <p class="text-[11px] font-medium">
+                        @if($isPerluPembaruan)
+                            ✓ Jawaban saat ini tetap tayang di halaman mahasiswa hingga Data Entry mengirimkan pembaruan untuk Anda tinjau kembali.
+                        @else
+                            Pertanyaan ini sedang diperbaiki oleh Data Entry dan akan otomatis kembali masuk ke filter <strong>Perlu Ditinjau</strong> setelah dikirimkan ulang.
+                        @endif
+                    </p>
+                </div>
+            @elseif((int)$pertanyaan->status === 2 && !$isPembaruan)
                 <!-- Box Minta Pembaruan Kebijakan -->
                 <div class="mt-6 pt-5 border-t border-gray-100 flex items-center justify-between flex-wrap gap-3">
                     <div>
@@ -325,7 +394,7 @@
                         </label>
                         <textarea name="catatan_validator" id="detailCatatan" rows="4"
                                   placeholder="Tambahkan catatan jika konten perlu direvisi..."
-                                  class="w-full p-3.5 bg-gray-50/60 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition resize-y">{{ $pertanyaan->catatan_validator }}</textarea>
+                                  class="w-full p-3.5 bg-gray-50/60 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition resize-y">{{ old('catatan_validator') }}</textarea>
                     </div>
 
                     <!-- Action Buttons -->

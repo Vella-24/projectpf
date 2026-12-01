@@ -479,6 +479,7 @@ class PertanyaanController extends Controller
                     'draft_tags' => $normalizedTags,
                     'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_MENUNGGU,
                     'pembaruan_diperbarui_oleh' => $userId,
+                    'catatan_validator' => null,
                     'validator_id' => null,
                     'review_diambil_pada' => null,
                 ]);
@@ -490,7 +491,7 @@ class PertanyaanController extends Controller
                     'pembaruan_menunggu',
                     'Pembaruan Jawaban Menunggu Validasi',
                     "Data Entry telah mengirimkan usulan pembaruan jawaban untuk \"{$locked->judul_pertanyaan}\" sesuai arahan kebijakan baru. Silakan periksa perbandingannya.",
-                    route('validator.index', ['status' => 'pembaruan'])
+                    route('validator.index', ['status' => 'perlu_ditinjau'])
                 );
 
                 return true;
@@ -541,6 +542,7 @@ class PertanyaanController extends Controller
         if ((int) $validated['status'] === Pertanyaan::MENUNGGU_VALIDASI) {
             $validated['validator_id'] = null;
             $validated['review_diambil_pada'] = null;
+            $validated['catatan_validator'] = null;
         }
 
         $pertanyaan->update($validated);
@@ -650,6 +652,7 @@ class PertanyaanController extends Controller
                 'catatan_pembaruan' => $validated['catatan_pembaruan'],
                 'pembaruan_diminta_oleh' => session('user.id'),
                 'pembaruan_diminta_pada' => now(),
+                'catatan_validator' => null,
                 'validator_id' => null,
                 'review_diambil_pada' => null,
             ]);

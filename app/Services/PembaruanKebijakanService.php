@@ -228,6 +228,99 @@ class PembaruanKebijakanService
     }
 
     /**
+     * Memilih penulis default yang terisolasi pada unit tertentu (Data Entry unit aktif, atau Super Admin).
+     */
+    public function resolveAuthorForUnit(string $unit, ?int $fallbackSuperAdminId = null, ?int $excludeUserId = null): ?int
+    {
+        $unitDeQuery = User::where('role', 'data_entry')
+            ->where('unit', $unit)
+            ->when($excludeUserId, fn ($q) => $q->where('id', '!=', $excludeUserId));
+
+        $activeUnitDe = (clone $unitDeQuery)
+            ->where('status', User::STATUS_AKTIF)
+            ->orderBy('id')
+            ->value('id');
+
+        if ($activeUnitDe) {
+            return (int) $activeUnitDe;
+        }
+
+        $anyUnitDe = (clone $unitDeQuery)
+            ->orderBy('id')
+            ->value('id');
+
+        if ($anyUnitDe) {
+            return (int) $anyUnitDe;
+        }
+
+        if ($fallbackSuperAdminId) {
+            return $fallbackSuperAdminId;
+        }
+
+        $superAdminId = User::where('role', 'super_admin')
+            ->where('status', User::STATUS_AKTIF)
+            ->when($excludeUserId, fn ($q) => $q->where('id', '!=', $excludeUserId))
+            ->orderBy('id')
+            ->value('id');
+
+        return $superAdminId ? (int) $superAdminId : null;
+    }
+
+    /**
+     * Menyelaraskan penulis dan penugasan agar pertanyaan unit tidak pernah menunjuk akun Data Entry/Validator unit lain.
+     *
+     * @return array<string, mixed>
+     */
+    public function selaraskanPenulisDanUnit(Pertanyaan $pertanyaan, string $targetUnit, ?int $fallbackSuperAdminId = null): array
+    {
+        $updates = [];
+
+        $author = $pertanyaan->user_id ? User::find($pertanyaan->user_id) : null;
+        if ($author && $author->role === 'data_entry' && ($author->unit ?? 'umum') !== $targetUnit) {
+            $resolvedAuthorId = $this->resolveAuthorForUnit($targetUnit, $fallbackSuperAdminId, $author->id);
+            if ($resolvedAuthorId) {
+                $updates['user_id'] = $resolvedAuthorId;
+            }
+        }
+
+        if ($pertanyaan->target_data_entry_id) {
+            $targetDe = User::find($pertanyaan->target_data_entry_id);
+            if (!$targetDe || $targetDe->role !== 'data_entry' || ($targetDe->unit ?? 'umum') !== $targetUnit) {
+                $updates['target_data_entry_id'] = null;
+                if ($pertanyaan->status_pembaruan !== null) {
+                    $updates['mode_penugasan'] = Pertanyaan::MODE_ANTREAN_UNIT;
+                }
+            }
+        }
+
+        if ($pertanyaan->pembaruan_ditangani_oleh) {
+            $handlerDe = User::find($pertanyaan->pembaruan_ditangani_oleh);
+            if (!$handlerDe || $handlerDe->role !== 'data_entry' || ($handlerDe->unit ?? 'umum') !== $targetUnit) {
+                $updates['pembaruan_ditangani_oleh'] = null;
+                $updates['pembaruan_diambil_pada'] = null;
+            }
+        }
+
+        if ($pertanyaan->validator_id) {
+            $validator = User::find($pertanyaan->validator_id);
+            if (!$validator || $validator->role !== 'validator' || ($validator->unit ?? 'umum') !== $targetUnit) {
+                $updates['validator_id'] = null;
+                $updates['review_diambil_pada'] = null;
+            }
+        }
+
+        if ($pertanyaan->disetujui_oleh) {
+            $approver = User::find($pertanyaan->disetujui_oleh);
+            if ($approver && $approver->role === 'validator' && ($approver->unit ?? 'umum') !== $targetUnit) {
+                $updates['disetujui_oleh'] = null;
+                $updates['disetujui_pada'] = null;
+            }
+        }
+
+        return $updates;
+    }
+
+    /**
      * Membersihkan seluruh kolom siklus Jalur 2 setelah selesai disetujui, diarsipkan, atau ditimpa Jalur 1.
      */
     public function resetKolomPembaruan(): array

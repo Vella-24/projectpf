@@ -138,6 +138,10 @@ class AdminController extends Controller
         unset($validated['tags']);
 
         $validated['user_id'] = session('user.id') ?? User::where('role', 'super_admin')->value('id') ?? 1;
+        if ((int) $validated['status'] === Pertanyaan::DISETUJUI) {
+            $validated['disetujui_oleh'] = $validated['user_id'];
+            $validated['disetujui_pada'] = now();
+        }
 
         $pertanyaan = Pertanyaan::create($validated);
 
@@ -211,8 +215,17 @@ class AdminController extends Controller
             $statusSebelum = (int) $locked->status;
 
             $payload = $validated;
-            if ((int) $validated['status'] === Pertanyaan::DISETUJUI && $locked->status_pembaruan !== null) {
-                $payload = array_merge($payload, $service->resetKolomPembaruan());
+            $unitAlignment = $service->selaraskanPenulisDanUnit($locked, $validated['fakultas'], $superAdminId);
+            if (!empty($unitAlignment)) {
+                $payload = array_merge($payload, $unitAlignment);
+            }
+
+            if ((int) $validated['status'] === Pertanyaan::DISETUJUI) {
+                $payload['disetujui_oleh'] = $superAdminId;
+                $payload['disetujui_pada'] = now();
+                if ($locked->status_pembaruan !== null) {
+                    $payload = array_merge($payload, $service->resetKolomPembaruan());
+                }
             }
 
             if ((int) $validated['status'] === Pertanyaan::DIARSIPKAN && $statusSebelum !== Pertanyaan::DIARSIPKAN) {
@@ -226,7 +239,12 @@ class AdminController extends Controller
                 $payload['alasan_arsip'] = null;
             }
 
+            $pindahUnit = ($locked->fakultas ?? 'umum') !== $validated['fakultas'];
             $locked->update($payload);
+
+            if ($pindahUnit) {
+                $service->selesaikanNotifikasiPembaruan($locked->id, ['perlu_pembaruan', 'pembaruan_ditolak', 'pembaruan_menunggu']);
+            }
 
             if ($jawabanLama !== $validated['isi_jawaban']) {
                 RiwayatJawaban::create([
@@ -339,13 +357,17 @@ class AdminController extends Controller
                 ]);
             }
 
-            $locked->update(array_merge([
+            $unitAlignment = $service->selaraskanPenulisDanUnit($locked, $validated['fakultas'], $superAdminId);
+
+            $locked->update(array_merge($unitAlignment, [
                 'kategori_id' => $validated['kategori_id'],
                 'fakultas' => $validated['fakultas'],
                 'judul_pertanyaan' => $validated['judul_pertanyaan'],
                 'isi_jawaban' => $validated['isi_jawaban'],
                 'status' => Pertanyaan::DISETUJUI,
                 'catatan_validator' => null,
+                'disetujui_oleh' => $superAdminId,
+                'disetujui_pada' => now(),
             ], $service->resetKolomPembaruan()));
 
             $service->sinkronkanTags($locked, $daftarTag);
@@ -752,7 +774,7 @@ class AdminController extends Controller
     }
 
     // Memperbarui pengguna (Super Admin tidak mengisi atau mengubah password pengguna)
-    public function update(Request $request, $id)
+    public function update(Request $request, $id, PembaruanKebijakanService $service)
     {
         $user = User::findOrFail($id);
 
@@ -774,12 +796,57 @@ class AdminController extends Controller
             $validated['unit'] = $validated['unit'] ?? 'umum';
         }
 
-        $user->name = $validated['name'];
-        $user->email = $validated['email'];
-        $user->role = $validated['role'];
-        $user->unit = $validated['unit'];
-        $user->status = $validated['status'];
-        $user->save();
+        $oldRole = $user->role;
+        $oldUnit = $user->unit ?? 'umum';
+        $unitOrRoleChanged = $oldUnit !== $validated['unit'] || $oldRole !== $validated['role'];
+
+        DB::transaction(function () use ($user, $validated, $oldRole, $oldUnit, $unitOrRoleChanged, $service) {
+            $user->name = $validated['name'];
+            $user->email = $validated['email'];
+            $user->role = $validated['role'];
+            $user->unit = $validated['unit'];
+            $user->status = $validated['status'];
+            $user->save();
+
+            if ($unitOrRoleChanged && $oldRole === 'data_entry') {
+                $replacementAuthor = $service->resolveAuthorForUnit($oldUnit, null, $user->id);
+                if ($replacementAuthor) {
+                    Pertanyaan::where('fakultas', $oldUnit)
+                        ->where('user_id', $user->id)
+                        ->update(['user_id' => $replacementAuthor]);
+                }
+
+                Pertanyaan::where('fakultas', $oldUnit)
+                    ->where('target_data_entry_id', $user->id)
+                    ->update([
+                        'target_data_entry_id' => null,
+                        'mode_penugasan' => Pertanyaan::MODE_ANTREAN_UNIT,
+                    ]);
+
+                Pertanyaan::where('fakultas', $oldUnit)
+                    ->where('pembaruan_ditangani_oleh', $user->id)
+                    ->update([
+                        'pembaruan_ditangani_oleh' => null,
+                        'pembaruan_diambil_pada' => null,
+                    ]);
+            }
+
+            if ($unitOrRoleChanged && $oldRole === 'validator') {
+                Pertanyaan::where('fakultas', $oldUnit)
+                    ->where('validator_id', $user->id)
+                    ->update([
+                        'validator_id' => null,
+                        'review_diambil_pada' => null,
+                    ]);
+            }
+
+            if ($unitOrRoleChanged) {
+                \App\Models\Notifikasi::where('unit', $oldUnit)
+                    ->where('user_id', $user->id)
+                    ->where('dibaca', false)
+                    ->update(['dibaca' => true]);
+            }
+        });
 
         return redirect()->route('superadmin.index')
             ->with('sukses', 'Pengguna berhasil diperbarui!');

@@ -1,9 +1,14 @@
 @extends('layouts.validator')
 
-@section('title', 'Validasi Konten - ASK UBAYA')
-@section('page_title', 'Validasi Konten')
+@section('title', 'Antrean Validasi - ASK UBAYA')
+@section('page_title', 'Antrean Validasi')
 
 @php
+    $activeStatus = (string) ($status ?? 'perlu_ditinjau');
+    if (!in_array($activeStatus, ['perlu_ditinjau', 'menunggu_data_entry'], true)) {
+        $activeStatus = 'perlu_ditinjau';
+    }
+
     $pertanyaanItems = $pertanyaans->map(function($p) {
         $categoryName = $p->kategori->nama_kategori ?? 'Umum';
         $authorName = $p->user->name ?? 'Kontributor';
@@ -24,6 +29,37 @@
         $jawabanLama = $riwayatTerbaru ? $riwayatTerbaru->jawaban_lama : null;
         $hasRevisi = !empty($jawabanLama);
         $isPembaruan = $p->status_pembaruan === \App\Models\Pertanyaan::STATUS_PEMBARUAN_MENUNGGU;
+        $isPerluPembaruan = $p->status_pembaruan === \App\Models\Pertanyaan::STATUS_PEMBARUAN_PERLU;
+        $isRejectedInitial = (int) $p->status === \App\Models\Pertanyaan::DITOLAK;
+        $isMenungguDE = $isPerluPembaruan || $isRejectedInitial;
+
+        $deAssigneeText = null;
+        if ($isPerluPembaruan) {
+            if ($p->pembaruanDitanganiOlehUser) {
+                $deAssigneeText = 'Sedang dikerjakan oleh ' . $p->pembaruanDitanganiOlehUser->name;
+            } elseif ($p->targetDataEntry) {
+                $deAssigneeText = 'Ditugaskan ke ' . $p->targetDataEntry->name . ' (belum diambil)';
+            } else {
+                $deAssigneeText = 'Menunggu diambil di Antrean Bersama Unit';
+            }
+        } elseif ($isRejectedInitial) {
+            $creatorIsActiveDE = $p->user
+                && $p->user->role === 'data_entry'
+                && $p->user->status === \App\Models\User::STATUS_AKTIF;
+            $deAssigneeText = $creatorIsActiveDE
+                ? 'Menunggu revisi dari ' . $p->user->name
+                : 'Masuk Antrean Bersama Unit (Menunggu Revisi DE)';
+        }
+
+        $statusLabel = match (true) {
+            $isPembaruan => 'Pembaruan Diajukan',
+            $isPerluPembaruan => 'Perlu Pembaruan DE',
+            $isRejectedInitial => 'Menunggu Revisi DE',
+            (int) $p->status === 1 => 'Perlu Ditinjau',
+            (int) $p->status === 2 => 'Disetujui',
+            (int) $p->status === 0 => 'Draft',
+            default => 'Tidak Diketahui',
+        };
 
         return [
             'id' => $p->id,
@@ -39,27 +75,25 @@
             'status' => $p->status,
             'status_pembaruan' => $p->status_pembaruan,
             'is_pembaruan' => $isPembaruan,
+            'is_perlu_pembaruan' => $isPerluPembaruan,
+            'is_rejected_initial' => $isRejectedInitial,
+            'is_menunggu_de' => $isMenungguDE,
+            'de_assignee_text' => $deAssigneeText,
             'draft_jawaban' => $p->draft_jawaban,
             'draft_tags' => $p->draft_tags,
             'existing_tags' => $p->tags ? $p->tags->pluck('nama_tag')->values() : collect(),
             'catatan_pembaruan' => $p->catatan_pembaruan,
             'pembaruan_oleh' => $p->pembaruanDimintaOlehUser->name ?? 'Validator / Super Admin',
             'pembaruan_penyusun' => $p->pembaruanDiperbaruiOlehUser->name ?? $authorName,
-            'minta_pembaruan_url' => route('pertanyaan.mintaPembaruan', $p->id),
             'validator_id' => $p->validator_id,
             'validator_name' => $p->validator->name ?? null,
-            'boleh_review' => ((int) $p->status === 1 || $isPembaruan)
-            && $p->validator_id !== null
-            && (int) $p->validator_id === (int) session('user.id'),
-            'status_label' => $isPembaruan ? 'Pembaruan Diajukan' : match ((int) $p->status) {
-                0 => 'Draft',
-                1 => 'Menunggu',
-                2 => 'Disetujui',
-                3 => 'Perlu Revisi',
-                default => 'Tidak Diketahui',
-            },
+            'boleh_review' => !$isMenungguDE
+                && ((int) $p->status === 1 || $isPembaruan)
+                && $p->validator_id !== null
+                && (int) $p->validator_id === (int) session('user.id'),
+            'status_label' => $statusLabel,
             'user' => $authorName,
-            'catatan' => $p->catatan_validator ?? '',
+            'catatan' => $isRejectedInitial ? ($p->catatan_validator ?? '') : '',
             'waktu' => $timeString,
             'update_url' => route('validator.updateStatus', $p->id),
             'fakultas' => $p->fakultas ?? 'umum',
@@ -75,18 +109,14 @@
 @endphp
 
 @section('content')
-    <!-- Header Sub-Title -->
-    <div class="mb-6">
-        <div class="flex items-center gap-3 flex-wrap">
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Validasi Konten</h2>
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-rose-50 text-[#741228] border border-rose-200 shadow-2xs">
-                {{ ($userUnit ?? session('user.unit', 'umum')) === 'umum' ? '🏛️ Unit Umum (Pusat)' : '🎓 ' . ($namaUserUnit ?? \App\Helpers\FakultasHelper::getNamaByKode(session('user.unit', 'umum'), true)) }}
-            </span>
-        </div>
-        <p class="text-sm text-gray-500 mt-1">
-            Tinjau pengajuan aktif dan telusuri seluruh hasil validasi khusus unit Anda.
-        </p>
-    </div>
+    @include('validator.partials.nav-tabs', [
+        'pageHeading' => 'Antrean Validasi',
+        'pageSubheading' => 'Periksa pengajuan Q&A baru, revisi penolakan, serta usulan pembaruan kebijakan khusus unit Anda.',
+        'userUnit' => $userUnit ?? session('user.unit', 'umum'),
+        'namaUserUnit' => $namaUserUnit ?? \App\Helpers\FakultasHelper::getNamaByKode(session('user.unit', 'umum'), true),
+        'totalPerluDitinjau' => $totalPerluDitinjau ?? null,
+        'totalKontenTervalidasi' => $totalKontenTervalidasi ?? null,
+    ])
 
     <!-- Flash Messages -->
     @if(session('sukses'))
@@ -128,15 +158,16 @@
                            class="w-full pl-9 pr-3.5 py-2.5 bg-gray-50/70 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition">
                 </div>
 
-                <!-- Status Filter Dropdown -->
+                <!-- Status Filter Dropdown (2 Pilihan Fokus Tugas Aktif) -->
                 <div class="relative">
                     <select id="statusFilter" onchange="handleFilter(this.value)"
                             class="w-full appearance-none bg-gray-50/70 border border-gray-200 rounded-xl py-2.5 px-3.5 text-sm text-gray-700 font-medium focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition cursor-pointer">
-                        <option value="1" {{ (string)($status ?? '1') === '1' ? 'selected' : '' }}>Perlu Ditinjau</option>
-                        <option value="pembaruan" {{ (string)($status ?? '') === 'pembaruan' ? 'selected' : '' }}>Pembaruan Kebijakan</option>
-                        <option value="2" {{ (string)($status ?? '') === '2' ? 'selected' : '' }}>Disetujui</option>
-                        <option value="3" {{ (string)($status ?? '') === '3' ? 'selected' : '' }}>Perlu Direvisi</option>
-                        <option value="semua" {{ (string)($status ?? '') === 'semua' ? 'selected' : '' }}>Semua Status</option>
+                        <option value="perlu_ditinjau" {{ $activeStatus === 'perlu_ditinjau' ? 'selected' : '' }}>
+                            Perlu Ditinjau ({{ $totalPerluDitinjau ?? 0 }})
+                        </option>
+                        <option value="menunggu_data_entry" {{ $activeStatus === 'menunggu_data_entry' ? 'selected' : '' }}>
+                            Menunggu Data Entry ({{ $totalMenungguDataEntry ?? 0 }})
+                        </option>
                     </select>
                     <span class="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-gray-400">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -161,8 +192,24 @@
                     <!-- Top Meta: Status pill & Time -->
                     <div class="flex items-center justify-between mb-1.5">
                         <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="inline-flex items-center gap-1.5 text-xs font-semibold {{ $item['is_pembaruan'] ? 'text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md' : ((int)$item['status'] === 1 ? 'text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md' : ((int)$item['status'] === 2 ? 'text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md' : 'text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md')) }}">
-                                <span class="w-1.5 h-1.5 rounded-full {{ $item['is_pembaruan'] ? 'bg-purple-500' : ((int)$item['status'] === 1 ? 'bg-amber-500' : ((int)$item['status'] === 2 ? 'bg-emerald-500' : 'bg-rose-500')) }}"></span>
+                            @php
+                                $pillColor = $item['is_pembaruan']
+                                    ? 'text-purple-700 bg-purple-50'
+                                    : ($item['is_perlu_pembaruan']
+                                        ? 'text-orange-700 bg-orange-50'
+                                        : ($item['is_rejected_initial']
+                                            ? 'text-rose-700 bg-rose-50'
+                                            : ((int)$item['status'] === 1 ? 'text-amber-700 bg-amber-50' : 'text-emerald-700 bg-emerald-50')));
+                                $dotColor = $item['is_pembaruan']
+                                    ? 'bg-purple-500'
+                                    : ($item['is_perlu_pembaruan']
+                                        ? 'bg-orange-500'
+                                        : ($item['is_rejected_initial']
+                                            ? 'bg-rose-500'
+                                            : ((int)$item['status'] === 1 ? 'bg-amber-500' : 'bg-emerald-500')));
+                            @endphp
+                            <span class="inline-flex items-center gap-1.5 text-xs font-semibold {{ $pillColor }} px-2 py-0.5 rounded-md">
+                                <span class="w-1.5 h-1.5 rounded-full {{ $dotColor }}"></span>
                                 {{ $item['status_label'] }}
                             </span>
                             @if($item['is_pembaruan'])
@@ -170,7 +217,11 @@
                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                     Kebijakan Baru
                                 </span>
-                            @elseif($item['has_revisi'])
+                            @elseif($item['is_perlu_pembaruan'])
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
+                                    Minta Pembaruan
+                                </span>
+                            @elseif($item['has_revisi'] && !$item['is_rejected_initial'])
                                 <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                                     Revisi
@@ -189,11 +240,14 @@
                     <p class="text-xs text-gray-400 truncate">
                         {{ $item['kategori'] }} &bull; oleh <span class="text-gray-600">{{ $item['user'] }}</span>
                     </p>
-                    <!-- Informasi Validator yang mengambil review -->
+                    <!-- Informasi Kolaborasi Validator / Progres Data Entry -->
                     <div class="mt-2">
-
-                        @if ($item['validator_id'] == null)
-
+                        @if ($item['is_menunggu_de'])
+                            <span class="inline-flex items-center gap-1 text-xs font-semibold {{ $item['is_perlu_pembaruan'] ? 'text-orange-700' : 'text-rose-700' }}">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <span>{{ $item['de_assignee_text'] }}</span>
+                            </span>
+                        @elseif ($item['validator_id'] == null)
                             <span class="text-xs text-amber-600 font-semibold">
                                 Belum direview
                             </span>
@@ -206,20 +260,16 @@
                                 @csrf
                                 <input type="hidden" name="page" value="{{ $pertanyaans->currentPage() }}">
                                 <button type="submit"
-                                        class="text-xs font-bold text-white bg-[#741228] px-3 py-1.5 rounded-lg hover:bg-[#5e0d1f]">
+                                        class="text-xs font-bold text-white bg-[#741228] px-3 py-1.5 rounded-lg hover:bg-[#5e0d1f] cursor-pointer">
                                     Ambil untuk Direview
                                 </button>
 
                             </form>
-
                         @else
-
                             <span class="text-xs text-blue-600 font-semibold">
                                 Sedang direview oleh {{ $item['validator_name'] ?? 'Validator' }}
                             </span>
-
                         @endif
-
                     </div>
                 </div>
                 @empty
@@ -266,8 +316,24 @@
                 <span id="detailKategori" class="text-xs font-extrabold uppercase tracking-wider text-[#741228]">
                     {{ $firstItem['kategori_upper'] }}
                 </span>
-                <span id="detailStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-semibold {{ (int)$firstItem['status'] === 1 ? 'text-amber-700 bg-amber-50 border-amber-200/60' : ((int)$firstItem['status'] === 2 ? 'text-emerald-700 bg-emerald-50 border-emerald-200/60' : 'text-rose-700 bg-rose-50 border-rose-200/60') }} px-2.5 py-1 rounded-full border">
-                    <span id="detailStatusDot" class="w-1.5 h-1.5 rounded-full {{ (int)$firstItem['status'] === 1 ? 'bg-amber-500' : ((int)$firstItem['status'] === 2 ? 'bg-emerald-500' : 'bg-rose-500') }}"></span>
+                @php
+                    $firstBadgeClass = ($firstItem['is_pembaruan'] ?? false)
+                        ? 'text-purple-700 bg-purple-50 border-purple-200/60'
+                        : (($firstItem['is_perlu_pembaruan'] ?? false)
+                            ? 'text-orange-700 bg-orange-50 border-orange-200/60'
+                            : (($firstItem['is_rejected_initial'] ?? false)
+                                ? 'text-rose-700 bg-rose-50 border-rose-200/60'
+                                : ((int)$firstItem['status'] === 1 ? 'text-amber-700 bg-amber-50 border-amber-200/60' : 'text-emerald-700 bg-emerald-50 border-emerald-200/60')));
+                    $firstDotClass = ($firstItem['is_pembaruan'] ?? false)
+                        ? 'bg-purple-500'
+                        : (($firstItem['is_perlu_pembaruan'] ?? false)
+                            ? 'bg-orange-500'
+                            : (($firstItem['is_rejected_initial'] ?? false)
+                                ? 'bg-rose-500'
+                                : ((int)$firstItem['status'] === 1 ? 'bg-amber-500' : 'bg-emerald-500')));
+                @endphp
+                <span id="detailStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-semibold {{ $firstBadgeClass }} px-2.5 py-1 rounded-full border">
+                    <span id="detailStatusDot" class="w-1.5 h-1.5 rounded-full {{ $firstDotClass }}"></span>
                     <span id="detailStatus">{{ $firstItem['status_label'] }}</span>
                 </span>
             </div>
@@ -324,6 +390,26 @@
                 </div>
             </div>
 
+            <!-- Info Banner Jika Tugas Sedang Menunggu Tindak Lanjut Data Entry -->
+            <div id="detailMenungguDEBanner" class="{{ ($firstItem['is_menunggu_de'] ?? false) ? '' : 'hidden' }} p-4 {{ ($firstItem['is_perlu_pembaruan'] ?? false) ? 'bg-orange-50 border-orange-200 text-orange-950' : 'bg-rose-50 border-rose-200 text-rose-950' }} border rounded-2xl text-xs space-y-2 mb-5 shadow-2xs">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span id="detailMenungguDETitle" class="font-extrabold flex items-center gap-1.5 text-sm">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        {{ ($firstItem['is_perlu_pembaruan'] ?? false) ? 'Menunggu Pembaruan Kebijakan dari Data Entry' : 'Menunggu Revisi dari Data Entry' }}
+                    </span>
+                    <span id="detailMenungguDEAssignee" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold {{ ($firstItem['is_perlu_pembaruan'] ?? false) ? 'bg-orange-200/80 text-orange-950' : 'bg-rose-200/80 text-rose-950' }}">
+                        {{ $firstItem['de_assignee_text'] ?? '' }}
+                    </span>
+                </div>
+                <p class="text-xs bg-white/80 p-2.5 rounded-xl border border-black/5">
+                    <span id="detailMenungguDECatanLabel" class="font-semibold">{{ ($firstItem['is_perlu_pembaruan'] ?? false) ? 'Arahan perubahan:' : 'Catatan revisi Validator:' }}</span>
+                    <strong id="detailMenungguDECatan">{{ ($firstItem['is_perlu_pembaruan'] ?? false) ? ($firstItem['catatan_pembaruan'] ?: '-') : ($firstItem['catatan'] ?: '-') }}</strong>
+                </p>
+                <p id="detailMenungguDELiveNote" class="{{ ($firstItem['is_perlu_pembaruan'] ?? false) ? '' : 'hidden' }} text-[11px] font-semibold text-emerald-700">
+                    ✓ Jawaban saat ini tetap tayang di halaman mahasiswa hingga Data Entry mengirimkan pembaruan &amp; Anda menyetujuinya.
+                </p>
+            </div>
+
             <!-- Informasi siapa yang mengambil review -->
             <div id="detailValidatorInfo" class="mb-5 text-sm font-semibold"></div>
 
@@ -374,7 +460,7 @@
                     <div id="detailJawabanBaruWrap" class="{{ $showSideBySide ? 'flex flex-col p-4 rounded-2xl border-2' : '' }} {{ ($firstItem['is_pembaruan'] ?? false) ? 'bg-purple-50/50 border-purple-200' : (($firstItem['has_revisi'] ?? false) ? 'bg-emerald-50/30 border-emerald-200/80' : '') }}">
                         <div class="flex items-center justify-between gap-2 mb-2">
                             <h4 id="detailJudulJawaban" class="text-xs font-bold {{ ($firstItem['is_pembaruan'] ?? false) ? 'text-purple-800' : (($firstItem['has_revisi'] ?? false) ? 'text-emerald-700' : 'text-gray-400') }} uppercase tracking-wider flex items-center gap-1.5">
-                                <span id="detailJudulJawabanText">{{ ($firstItem['is_pembaruan'] ?? false) ? 'JAWABAN BARU (USULAN)' : (($firstItem['has_revisi'] ?? false) ? 'JAWABAN BARU (HASIL REVISI)' : 'JAWABAN YANG DIAJUKAN') }}</span>
+                                <span id="detailJudulJawabanText">{{ ($firstItem['is_pembaruan'] ?? false) ? 'JAWABAN BARU (USULAN)' : (($firstItem['is_perlu_pembaruan'] ?? false) ? 'JAWABAN SAAT INI (SEDANG TAYANG)' : (($firstItem['is_rejected_initial'] ?? false) ? 'JAWABAN SAAT INI (PERLU REVISI)' : (($firstItem['has_revisi'] ?? false) ? 'JAWABAN BARU (HASIL REVISI)' : 'JAWABAN YANG DIAJUKAN'))) }}</span>
                             </h4>
                             <span id="detailBadgeJawabanBaru" class="{{ $showSideBySide ? '' : 'hidden' }} text-[10px] font-bold px-2 py-0.5 rounded-full {{ ($firstItem['is_pembaruan'] ?? false) ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
                                 {{ ($firstItem['is_pembaruan'] ?? false) ? 'Diajukan Baru' : 'Versi Terbaru' }}
@@ -399,16 +485,16 @@
                 
                 <!-- Hidden input status: akan diisi 2 (disetujui) atau 3 (ditolak) via button -->
                 <input type="hidden" name="status" id="inputStatus" value="2">
-                <input type="hidden" name="redirect_status" value="{{ $status ?? 1 }}">
+                <input type="hidden" name="redirect_status" value="{{ $activeStatus }}">
 
                 <!-- Section: Catatan untuk Kontributor -->
                 <div class="mb-6">
-                    <label for="catatan_validator" class="block text-sm font-bold text-gray-800 mb-2">
+                    <label for="detailCatatan" class="block text-sm font-bold text-gray-800 mb-2">
                         Catatan untuk kontributor
                     </label>
                     <textarea name="catatan_validator" id="detailCatatan" rows="4"
                               placeholder="Tambahkan catatan jika konten perlu direvisi..."
-                              class="w-full p-3.5 bg-gray-50/60 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition resize-y">{{ $firstItem['catatan'] }}</textarea>
+                              class="w-full p-3.5 bg-gray-50/60 border border-gray-200 rounded-xl text-sm text-gray-800 placeholder-gray-400 focus:bg-white focus:outline-none focus:border-[#741228] focus:ring-2 focus:ring-[#741228]/15 transition resize-y">{{ old('catatan_validator') }}</textarea>
                 </div>
 
                 <!-- Action Buttons -->
@@ -419,7 +505,7 @@
                         <svg class="w-4 h-4 text-[#9F1239]" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                         </svg>
-                        <span>Minta Revisi</span>
+                        <span id="btnLabelTolak">{{ ($firstItem['is_pembaruan'] ?? false) ? 'Minta Perbaikan Ulang' : 'Minta Revisi' }}</span>
                     </button>
 
                     <!-- Button Setujui & Terbitkan (Disetujui) -->
@@ -428,25 +514,13 @@
                         <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                         </svg>
-                        <span>Setujui & Terbitkan</span>
+                        <span id="btnLabelSetuju">{{ ($firstItem['is_pembaruan'] ?? false) ? 'Setujui & Publikasikan Jawaban Baru' : 'Setujui & Terbitkan' }}</span>
                     </button>
                 </div>
                 <p id="reviewWarning" class="hidden text-sm text-amber-700 mt-3">
                     Kamu tidak dapat memvalidasi pertanyaan ini karena sedang direview oleh Validator lain.
                 </p>
             </form>
-
-            <!-- Box Minta Pembaruan Kebijakan (Hanya untuk FAQ yang sudah disetujui / status 2 dan tidak sedang dalam pembaruan) -->
-            <div id="boxMintaPembaruan" class="{{ (int)($firstItem['status'] ?? 0) === 2 && !($firstItem['is_pembaruan'] ?? false) && ($firstItem['status_pembaruan'] ?? null) !== 'perlu_pembaruan' ? '' : 'hidden' }} mt-6 pt-5 border-t border-gray-100 flex items-center justify-between flex-wrap gap-3">
-                <div>
-                    <h4 class="text-xs font-bold text-gray-800">Ada Perubahan Kebijakan Baru?</h4>
-                    <p class="text-[11px] text-gray-400">Instruksikan Data Entry untuk memperbarui jawaban FAQ yang sedang tayang ini.</p>
-                </div>
-                <button type="button" onclick="openModalMintaPembaruan()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition cursor-pointer shadow-sm">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                    <span>Minta Pembaruan</span>
-                </button>
-            </div>
             @else
             <!-- Placeholder saat tidak ada data -->
             <div class="h-full min-h-[460px] flex flex-col items-center justify-center text-center p-8 text-gray-400">
@@ -461,38 +535,6 @@
             @endif
         </div>
 
-    </div>
-
-    <!-- Modal Minta Pembaruan Kebijakan -->
-    <div id="modalMintaPembaruan" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-        <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl border border-gray-100 space-y-4">
-            <div class="flex items-center justify-between pb-3 border-b border-gray-100">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                    </div>
-                    <h3 class="text-base font-extrabold text-gray-900">Minta Pembaruan Kebijakan</h3>
-                </div>
-                <button type="button" onclick="closeModalMintaPembaruan()" class="text-gray-400 hover:text-gray-600 p-1 rounded-lg">✕</button>
-            </div>
-            <form id="formMintaPembaruan" action="{{ $firstItem ? $firstItem['minta_pembaruan_url'] : '' }}" method="POST" class="space-y-4">
-                @csrf
-                <div>
-                    <label for="modalCatatanPembaruan" class="block text-xs font-bold text-gray-800 mb-1">
-                        Catatan Arahan Kebijakan Baru <span class="text-rose-500">*</span>
-                    </label>
-                    <p class="text-[11px] text-gray-400 mb-2">Tuliskan instruksi atau poin kebijakan baru yang harus disesuaikan oleh Data Entry.</p>
-                    <textarea id="modalCatatanPembaruan" name="catatan_pembaruan" rows="4" required placeholder="Contoh: Perbarui jawaban sesuai SK Rektor No. 12/2026 mengenai perpanjangan masa pembayaran SPP..." class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-800 focus:bg-white focus:outline-none focus:border-[#741228] transition leading-relaxed"></textarea>
-                </div>
-                <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 font-medium leading-relaxed">
-                    ⚠️ <strong>Informasi Alur:</strong> Notifikasi "Perlu Pembaruan" akan dikirimkan ke Data Entry dan tombol edit FAQ ini otomatis terbuka. Jawaban lama <u>tetap tayang</u> di halaman mahasiswa sampai jawaban baru Anda setujui.
-                </div>
-                <div class="flex items-center justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeModalMintaPembaruan()" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100">Batal</button>
-                    <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#741228] hover:bg-[#5e0d1f] shadow-sm">Kirim ke Data Entry</button>
-                </div>
-            </form>
-        </div>
     </div>
 @endsection
 
@@ -558,7 +600,7 @@
         if (elJawaban) elJawaban.textContent = item.jawaban;
 
         const elCatatan = document.getElementById('detailCatatan');
-        if (elCatatan) elCatatan.value = item.catatan || '';
+        if (elCatatan) elCatatan.value = '';
 
         // Update perbandingan revisi / pembaruan kebijakan (Side-by-Side)
         const comparisonGrid = document.getElementById('detailComparisonGrid');
@@ -575,8 +617,46 @@
         const pembaruanBanner = document.getElementById('detailPembaruanBanner');
         const pembaruanCatatan = document.getElementById('detailPembaruanCatatan');
         const pembaruanOleh = document.getElementById('detailPembaruanOleh');
-        const boxMintaPembaruan = document.getElementById('boxMintaPembaruan');
-        const formMintaPembaruan = document.getElementById('formMintaPembaruan');
+        const menungguDEBanner = document.getElementById('detailMenungguDEBanner');
+        const menungguDETitle = document.getElementById('detailMenungguDETitle');
+        const menungguDEAssignee = document.getElementById('detailMenungguDEAssignee');
+        const menungguDECatanLabel = document.getElementById('detailMenungguDECatanLabel');
+        const menungguDECatan = document.getElementById('detailMenungguDECatan');
+        const menungguDELiveNote = document.getElementById('detailMenungguDELiveNote');
+        const btnLabelTolak = document.getElementById('btnLabelTolak');
+        const btnLabelSetuju = document.getElementById('btnLabelSetuju');
+
+        if (btnLabelTolak) {
+            btnLabelTolak.textContent = item.is_pembaruan ? 'Minta Perbaikan Ulang' : 'Minta Revisi';
+        }
+        if (btnLabelSetuju) {
+            btnLabelSetuju.textContent = item.is_pembaruan ? 'Setujui & Publikasikan Jawaban Baru' : 'Setujui & Terbitkan';
+        }
+
+        if (menungguDEBanner) {
+            if (item.is_menunggu_de) {
+                menungguDEBanner.classList.remove('hidden');
+                menungguDEBanner.className = `p-4 ${item.is_perlu_pembaruan ? 'bg-orange-50 border-orange-200 text-orange-950' : 'bg-rose-50 border-rose-200 text-rose-950'} border rounded-2xl text-xs space-y-2 mb-5 shadow-2xs`;
+                if (menungguDETitle) {
+                    menungguDETitle.innerHTML = `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> ${item.is_perlu_pembaruan ? 'Menunggu Pembaruan Kebijakan dari Data Entry' : 'Menunggu Revisi dari Data Entry'}`;
+                }
+                if (menungguDEAssignee) {
+                    menungguDEAssignee.textContent = item.de_assignee_text || 'Menunggu Data Entry Unit';
+                    menungguDEAssignee.className = `px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${item.is_perlu_pembaruan ? 'bg-orange-200/80 text-orange-950' : 'bg-rose-200/80 text-rose-950'}`;
+                }
+                if (menungguDECatanLabel) {
+                    menungguDECatanLabel.textContent = item.is_perlu_pembaruan ? 'Arahan perubahan:' : 'Catatan revisi Validator:';
+                }
+                if (menungguDECatan) {
+                    menungguDECatan.textContent = item.is_perlu_pembaruan ? (item.catatan_pembaruan || '-') : (item.catatan || '-');
+                }
+                if (menungguDELiveNote) {
+                    menungguDELiveNote.classList.toggle('hidden', !item.is_perlu_pembaruan);
+                }
+            } else {
+                menungguDEBanner.classList.add('hidden');
+            }
+        }
 
         if (item.is_pembaruan) {
             if (pembaruanBanner) pembaruanBanner.classList.remove('hidden');
@@ -693,7 +773,11 @@
             if (elExistingTags) elExistingTags.classList.add('hidden');
             if (elDraftTags) elDraftTags.classList.add('hidden');
             if (elJudulJawaban) elJudulJawaban.className = "text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5";
-            if (elJudulJawabanText) elJudulJawabanText.textContent = "JAWABAN YANG DIAJUKAN";
+            if (elJudulJawabanText) {
+                elJudulJawabanText.textContent = item.is_perlu_pembaruan
+                    ? "JAWABAN SAAT INI (SEDANG TAYANG)"
+                    : (item.is_rejected_initial ? "JAWABAN SAAT INI (PERLU REVISI)" : "JAWABAN YANG DIAJUKAN");
+            }
             if (elBadgeJawabanBaru) elBadgeJawabanBaru.classList.add('hidden');
             if (elJawaban) {
                 elJawaban.textContent = item.jawaban;
@@ -701,33 +785,28 @@
             }
         }
 
-        // Tampilkan tombol Minta Pembaruan jika disetujui (status 2) dan tidak sedang dalam pembaruan
-        if (boxMintaPembaruan) {
-            const bolehMinta = Number(item.status) === 2 && !item.is_pembaruan && item.status_pembaruan !== 'perlu_pembaruan';
-            boxMintaPembaruan.classList.toggle('hidden', !bolehMinta);
-        }
-        if (formMintaPembaruan) {
-            formMintaPembaruan.action = item.minta_pembaruan_url;
-        }
-
         const formReview = document.getElementById('formReview');
         const validatorInfo = document.getElementById('detailValidatorInfo');
 
         // Cek apakah FAQ sudah diambil oleh Validator yang login
         const bolehReview = item.boleh_review === true;
-        
 
         // Atur form sesuai FAQ yang diklik
         if (formReview) {
             formReview.action = item.update_url;
 
-            // Sembunyikan seluruh form jika belum mengambil review
+            // Sembunyikan seluruh form jika belum mengambil review atau sedang menunggu DE
             formReview.classList.toggle('hidden', item.boleh_review !== true);
         }
 
         // Tampilkan informasi status review
         if (validatorInfo) {
-            if (item.is_pembaruan) {
+            if (item.is_menunggu_de) {
+                validatorInfo.textContent = item.de_assignee_text || 'Tugas ini sedang ditindaklanjuti oleh Data Entry.';
+                validatorInfo.className = item.is_perlu_pembaruan
+                    ? 'mb-5 text-sm font-semibold text-orange-700'
+                    : 'mb-5 text-sm font-semibold text-rose-700';
+            } else if (item.is_pembaruan) {
                 if (bolehReview) {
                     validatorInfo.textContent = 'Kamu sedang mereview pengajuan pembaruan kebijakan ini.';
                     validatorInfo.className = 'mb-5 text-sm font-semibold text-purple-700';
@@ -760,15 +839,18 @@
             if (item.is_pembaruan) {
                 badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200/60";
                 dot.className = "w-1.5 h-1.5 rounded-full bg-purple-500";
+            } else if (item.is_perlu_pembaruan) {
+                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-orange-700 bg-orange-50 px-2.5 py-1 rounded-full border border-orange-200/60";
+                dot.className = "w-1.5 h-1.5 rounded-full bg-orange-500";
+            } else if (item.is_rejected_initial || Number(item.status) === 3) {
+                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200/60";
+                dot.className = "w-1.5 h-1.5 rounded-full bg-rose-500";
             } else if (Number(item.status) === 1) {
                 badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200/60";
                 dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500";
             } else if (Number(item.status) === 2) {
                 badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60";
                 dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
-            } else if (Number(item.status) === 3) {
-                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200/60";
-                dot.className = "w-1.5 h-1.5 rounded-full bg-rose-500";
             }
         }
 
@@ -832,7 +914,7 @@
     function handleSearchKey(event) {
         if (event.key === 'Enter') {
             const url = new URL(window.location.origin + window.location.pathname);
-            const filterVal = document.getElementById('statusFilter')?.value || 'menunggu_validasi';
+            const filterVal = document.getElementById('statusFilter')?.value || 'perlu_ditinjau';
             url.searchParams.set('status', filterVal);
             const searchInput = document.getElementById('searchInput');
             if (searchInput && searchInput.value.trim() !== '') {
@@ -874,16 +956,6 @@
         }
 
         
-    }
-
-    function openModalMintaPembaruan() {
-        const m = document.getElementById('modalMintaPembaruan');
-        if (m) m.classList.remove('hidden');
-    }
-
-    function closeModalMintaPembaruan() {
-        const m = document.getElementById('modalMintaPembaruan');
-        if (m) m.classList.add('hidden');
     }
 
     if (activeId !== null) {

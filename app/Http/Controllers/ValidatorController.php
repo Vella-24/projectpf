@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Kategori;
 use App\Models\Pertanyaan;
 use App\Models\RiwayatJawaban;
 use App\Services\PembaruanKebijakanService;
@@ -11,59 +12,79 @@ use Illuminate\Support\Facades\DB;
 class ValidatorController extends Controller
 {
     /**
-     * Menampilkan daftar pertanyaan yang menunggu validasi.
+     * Menu 1: "Antrean Validasi" (Tata letak 2 panel — hanya konten yang masih dalam proses).
      */
     public function index(Request $request)
     {
-        $status = $request->get('status', '1');
+        $rawStatus = (string) $request->get('status', 'perlu_ditinjau');
+        $status = match ($rawStatus) {
+            'menunggu_data_entry', '3' => 'menunggu_data_entry',
+            default => 'perlu_ditinjau',
+        };
+
         $userUnit = session('user.unit', 'umum');
         $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
+
+        $perluDitinjauScope = function ($q) {
+            $q->where('status', Pertanyaan::MENUNGGU_VALIDASI)
+              ->orWhere(function ($q2) {
+                  $q2->where('status', Pertanyaan::DISETUJUI)
+                     ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_MENUNGGU);
+              });
+        };
+
+        $menungguDataEntryScope = function ($q) {
+            $q->where('status', Pertanyaan::DITOLAK)
+              ->orWhere(function ($q2) {
+                  $q2->where('status', Pertanyaan::DISETUJUI)
+                     ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_PERLU);
+              });
+        };
+
+        $totalPerluDitinjau = Pertanyaan::where('fakultas', $userUnit)
+            ->where($perluDitinjauScope)
+            ->count();
+
+        $totalMenungguDataEntry = Pertanyaan::where('fakultas', $userUnit)
+            ->where($menungguDataEntryScope)
+            ->count();
+
+        $totalKontenTervalidasi = Pertanyaan::where('fakultas', $userUnit)
+            ->where('status', Pertanyaan::DISETUJUI)
+            ->count();
 
         $query = Pertanyaan::with([
             'kategori',
             'user',
             'tags',
             'validator',
+            'disetujuiOleh',
             'riwayatJawaban.user',
             'riwayatJawaban.disetujuiOleh',
             'pembaruanDimintaOlehUser',
             'pembaruanDiperbaruiOlehUser',
+            'targetDataEntry',
+            'pembaruanDitanganiOlehUser',
         ])
         ->where('fakultas', $userUnit)
-        ->latest();
+        ->latest('updated_at');
 
-        if ($status === 'semua') {
-            $query->where(function($q) {
-                $q->whereIn('status', [1, 2, 3])
-                  ->orWhere('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_MENUNGGU);
-            });
-        } elseif ($status === 'pembaruan') {
-            $query->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_MENUNGGU);
-        } elseif ($status === '1') {
-            // Default tab: Menunggu Validasi (termasuk pengajuan baru & pembaruan kebijakan)
-            $query->where(function($q) {
-                $q->where('status', 1)
-                  ->orWhere('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_MENUNGGU);
-            });
-        } elseif (in_array((string) $status, ['2', '3'], true)) {
-            $query->where('status', (int) $status);
+        if ($status === 'menunggu_data_entry') {
+            $query->where($menungguDataEntryScope);
         } else {
-            $status = '1';
-            $query->where(function($q) {
-                $q->where('status', 1)
-                  ->orWhere('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_MENUNGGU);
-            });
+            $query->where($perluDitinjauScope);
         }
 
         if ($request->filled('q')) {
             $keyword = trim($request->q);
-            $query->where(function($q) use ($keyword) {
+            $query->where(function ($q) use ($keyword) {
                 $q->where('judul_pertanyaan', 'like', "%{$keyword}%")
                   ->orWhere('isi_jawaban', 'like', "%{$keyword}%")
-                  ->orWhereHas('user', function($uq) use ($keyword) {
+                  ->orWhere('draft_jawaban', 'like', "%{$keyword}%")
+                  ->orWhereHas('user', function ($uq) use ($keyword) {
                       $uq->where('name', 'like', "%{$keyword}%");
                   })
-                  ->orWhereHas('kategori', function($kq) use ($keyword) {
+                  ->orWhereHas('kategori', function ($kq) use ($keyword) {
                       $kq->where('nama_kategori', 'like', "%{$keyword}%");
                   });
             });
@@ -71,7 +92,111 @@ class ValidatorController extends Controller
 
         $pertanyaans = $query->paginate(10)->withQueryString();
 
-        return view('validator.index', compact('pertanyaans', 'status', 'userUnit', 'namaUserUnit'));
+        return view('validator.index', compact(
+            'pertanyaans',
+            'status',
+            'userUnit',
+            'namaUserUnit',
+            'totalPerluDitinjau',
+            'totalMenungguDataEntry',
+            'totalKontenTervalidasi'
+        ));
+    }
+
+    /**
+     * Menu 2: "Konten Tervalidasi" (Tata letak tabel lebar monitoring konten aktif unit).
+     */
+    public function tervalidasi(Request $request)
+    {
+        $userUnit = session('user.unit', 'umum');
+        $validatorId = (int) session('user.id');
+        $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
+
+        $query = Pertanyaan::with([
+            'kategori',
+            'user',
+            'tags',
+            'disetujuiOleh',
+            'targetDataEntry',
+            'pembaruanDitanganiOlehUser',
+            'pembaruanDimintaOlehUser',
+        ])
+            ->where('fakultas', $userUnit)
+            ->where('status', Pertanyaan::DISETUJUI)
+            ->latest('updated_at');
+
+        if ($request->filled('kategori_id')) {
+            $query->where('kategori_id', $request->kategori_id);
+        }
+
+        if ($request->filled('status')) {
+            if ($request->status === 'tayang') {
+                $query->whereNull('status_pembaruan');
+            } elseif ($request->status === 'perlu_pembaruan') {
+                $query->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_PERLU);
+            } elseif ($request->status === 'dalam_pembaruan') {
+                $query->whereNotNull('status_pembaruan');
+            }
+        }
+
+        if ($request->get('validated_by') === 'me') {
+            $query->where('disetujui_oleh', $validatorId);
+        }
+
+        if ($request->filled('q')) {
+            $keyword = trim($request->q);
+            $query->where(function ($q) use ($keyword) {
+                $q->where('judul_pertanyaan', 'like', "%{$keyword}%")
+                  ->orWhere('isi_jawaban', 'like', "%{$keyword}%")
+                  ->orWhereHas('user', function ($uq) use ($keyword) {
+                      $uq->where('name', 'like', "%{$keyword}%");
+                  })
+                  ->orWhereHas('disetujuiOleh', function ($vq) use ($keyword) {
+                      $vq->where('name', 'like', "%{$keyword}%");
+                  })
+                  ->orWhereHas('tags', function ($tagQuery) use ($keyword) {
+                      $tagQuery->where('nama_tag', 'like', "%{$keyword}%");
+                  });
+            });
+        }
+
+        $pertanyaans = $query->paginate(10)->withQueryString();
+        $kategoris = Kategori::orderBy('nama_kategori')->get();
+
+        $totalTayangUnit = Pertanyaan::where('fakultas', $userUnit)
+            ->where('status', Pertanyaan::DISETUJUI)
+            ->count();
+
+        $totalDalamSiklusPembaruan = Pertanyaan::where('fakultas', $userUnit)
+            ->where('status', Pertanyaan::DISETUJUI)
+            ->whereNotNull('status_pembaruan')
+            ->count();
+
+        $totalDivalidasiSaya = Pertanyaan::where('fakultas', $userUnit)
+            ->where('status', Pertanyaan::DISETUJUI)
+            ->where('disetujui_oleh', $validatorId)
+            ->count();
+
+        $totalPerluDitinjau = Pertanyaan::where('fakultas', $userUnit)
+            ->where(function ($q) {
+                $q->where('status', Pertanyaan::MENUNGGU_VALIDASI)
+                  ->orWhere(function ($q2) {
+                      $q2->where('status', Pertanyaan::DISETUJUI)
+                         ->where('status_pembaruan', Pertanyaan::STATUS_PEMBARUAN_MENUNGGU);
+                  });
+            })
+            ->count();
+
+        return view('validator.tervalidasi', compact(
+            'pertanyaans',
+            'kategoris',
+            'userUnit',
+            'namaUserUnit',
+            'totalTayangUnit',
+            'totalDalamSiklusPembaruan',
+            'totalDivalidasiSaya',
+            'totalPerluDitinjau'
+        ));
     }
 
     /**
@@ -84,10 +209,13 @@ class ValidatorController extends Controller
             'kategori',
             'user',
             'tags',
+            'disetujuiOleh',
             'riwayatJawaban.user',
             'riwayatJawaban.disetujuiOleh',
             'pembaruanDimintaOlehUser',
             'pembaruanDiperbaruiOlehUser',
+            'targetDataEntry',
+            'pembaruanDitanganiOlehUser',
         ])
             ->where('fakultas', $userUnit)
             ->findOrFail($id);
@@ -156,6 +284,8 @@ class ValidatorController extends Controller
                     $pertanyaan->update(array_merge([
                         'isi_jawaban' => $pertanyaan->draft_jawaban,
                         'catatan_validator' => $validated['catatan_validator'] ?? null,
+                        'disetujui_oleh' => $validatorId,
+                        'disetujui_pada' => now(),
                     ], $service->resetKolomPembaruan()));
 
                     if (is_array($draftTags)) {
@@ -218,12 +348,19 @@ class ValidatorController extends Controller
             }
 
             // Validasi Pengajuan Awal / Revisi Pra-Publikasi
-            $pertanyaan->update([
+            $updateNormal = [
                 'status' => (int) $validated['status'],
                 'catatan_validator' => $validated['catatan_validator'] ?? null,
                 'validator_id' => null,
                 'review_diambil_pada' => null,
-            ]);
+            ];
+
+            if ((int) $validated['status'] === Pertanyaan::DISETUJUI) {
+                $updateNormal['disetujui_oleh'] = $validatorId;
+                $updateNormal['disetujui_pada'] = now();
+            }
+
+            $pertanyaan->update($updateNormal);
 
             if ((int) $validated['status'] === Pertanyaan::DISETUJUI) {
                 \App\Models\PertanyaanLanjutan::where('faq_baru_id', $pertanyaan->id)
@@ -238,20 +375,19 @@ class ValidatorController extends Controller
             return back()->with('error', 'Kamu tidak memiliki akses untuk memvalidasi pertanyaan ini.');
         }
 
+        $redirectStatus = $request->input('redirect_status', 'perlu_ditinjau');
+
         if ($outcome['status'] === 'policy_approved') {
-            $redirectStatus = $request->input('redirect_status', '1');
             return redirect()->route('validator.index', ['status' => $redirectStatus])
                 ->with('sukses', 'Pembaruan jawaban berhasil disetujui! Jawaban lama tersimpan di riwayat arsip, jawaban baru langsung tayang, dan pertanyaan kembali terkunci.');
         }
 
         if ($outcome['status'] === 'policy_rejected') {
-            $redirectStatus = $request->input('redirect_status', '1');
             return redirect()->route('validator.index', ['status' => $redirectStatus])
                 ->with('sukses', 'Pembaruan jawaban ditolak dan dikembalikan ke Data Entry unit untuk diperbaiki ulang. Jawaban lama tetap tayang di halaman mahasiswa.');
         }
 
         $statusText = (int) $validated['status'] === Pertanyaan::DISETUJUI ? 'disetujui' : 'ditolak';
-        $redirectStatus = $request->input('redirect_status', '1');
         return redirect()->route('validator.index', ['status' => $redirectStatus])->with('sukses', "Pertanyaan berhasil {$statusText}!");
     }
 
@@ -305,7 +441,7 @@ class ValidatorController extends Controller
 
         return redirect()
             ->route('validator.index', [
-                'status' => '1',
+                'status' => 'perlu_ditinjau',
                 'page' => max(1, (int) $request->input('page', 1)),
                 'selected' => $id,
             ])

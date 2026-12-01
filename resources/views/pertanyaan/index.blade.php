@@ -282,16 +282,20 @@
             </div>
         </form>
 
+        @php
+            $isFakultasDataEntry = ($userUnit ?? 'umum') !== 'umum';
+        @endphp
+
         <!-- Tabel Kontribusi -->
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
+        <div class="{{ $isFakultasDataEntry ? 'overflow-x-hidden' : 'overflow-x-auto' }}">
+            <table class="w-full {{ $isFakultasDataEntry ? 'table-fixed' : '' }} text-left border-collapse">
                 <thead>
                     <tr class="border-b border-gray-100 text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-                        <th class="py-3 px-4">Pertanyaan</th>
-                        <th class="py-3 px-4">Kategori</th>
-                        <th class="py-3 px-4">Status</th>
-                        <th class="py-3 px-4">Diperbarui</th>
-                        <th class="py-3 px-4 text-right">Aksi</th>
+                        <th class="py-3 px-4 {{ $isFakultasDataEntry ? 'w-[27%]' : '' }}">Pertanyaan</th>
+                        <th class="py-3 px-4 {{ $isFakultasDataEntry ? 'w-[19%]' : '' }}">Kategori</th>
+                        <th class="py-3 px-4 {{ $isFakultasDataEntry ? 'w-[19%]' : '' }}">Status</th>
+                        <th class="py-3 px-4 {{ $isFakultasDataEntry ? 'w-[11%]' : '' }}">Diperbarui</th>
+                        <th class="py-3 px-4 text-right {{ $isFakultasDataEntry ? 'w-[24%]' : '' }}">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-50 text-xs">
@@ -320,19 +324,19 @@
                             </td>
 
                             <!-- Kategori & Sasaran -->
-                            <td class="py-4 px-4 whitespace-nowrap text-gray-600 font-medium">
+                            <td class="py-4 px-4 {{ $isFakultasDataEntry ? 'whitespace-normal break-words' : 'whitespace-nowrap' }} text-gray-600 font-medium">
                                 <div class="flex flex-col gap-1 items-start">
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[11px] font-medium">
+                                    <span class="inline-flex {{ $isFakultasDataEntry ? 'max-w-full whitespace-normal break-words' : '' }} items-center px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[11px] font-medium">
                                         {{ $item->kategori->nama_kategori ?? '-' }}
                                     </span>
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold {{ $item->badge_class }}">
+                                    <span class="inline-flex {{ $isFakultasDataEntry ? 'max-w-full whitespace-normal break-words' : '' }} items-center px-2 py-0.5 rounded-full border text-[10px] font-bold {{ $item->badge_class }}">
                                         {{ $item->nama_fakultas }}
                                     </span>
                                 </div>
                             </td>
 
                             <!-- Status Badge dengan Titik Warna (Dot) -->
-                            <td class="py-4 px-4 whitespace-nowrap">
+                            <td class="py-4 px-4 {{ $isFakultasDataEntry ? 'whitespace-normal break-words' : 'whitespace-nowrap' }}">
                                 @if($item->is_perlu_pembaruan)
                                     <div class="flex flex-col items-start gap-1">
                                         @if($item->mode_penugasan === \App\Models\Pertanyaan::MODE_ANTREAN_UNIT)
@@ -393,7 +397,7 @@
                             </td>
 
                             <!-- Diperbarui -->
-                            <td class="py-4 px-4 whitespace-nowrap text-gray-400 text-xs font-medium">
+                            <td class="py-4 px-4 {{ $isFakultasDataEntry ? 'whitespace-normal break-words' : 'whitespace-nowrap' }} text-gray-400 text-xs font-medium">
                                 @if($item->updated_at)
                                     @if($item->updated_at->isToday())
                                         Hari ini, {{ $item->updated_at->format('H:i') }}
@@ -408,8 +412,8 @@
                             </td>
 
                             <!-- Aksi -->
-                            <td class="py-4 px-4 whitespace-nowrap text-right">
-                                <div class="inline-flex items-center gap-1.5">
+                            <td class="py-4 px-4 {{ $isFakultasDataEntry ? '' : 'whitespace-nowrap' }} text-right">
+                                <div class="inline-flex {{ $isFakultasDataEntry ? 'flex-wrap 2xl:flex-nowrap justify-end' : '' }} items-center gap-1.5">
                                     <!-- Detail Button -->
                                     <a href="{{ route('pertanyaan.show', $item->id) }}" 
                                        title="Lihat Detail" 

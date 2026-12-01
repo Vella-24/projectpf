@@ -8,7 +8,9 @@
     if (session('user.role') === 'super_admin') {
         $backRoute = route('superadmin.pertanyaan.index');
     } elseif (session('user.role') === 'validator') {
-        $backRoute = route('validator.index');
+        $backRoute = (request('from') === 'tervalidasi' || ((int)$pertanyaan->status === \App\Models\Pertanyaan::DISETUJUI && $pertanyaan->status_pembaruan === null))
+            ? route('validator.tervalidasi')
+            : route('validator.index');
     }
 
     $editRoute = session('user.role') === 'super_admin' 
@@ -218,7 +220,7 @@
     </div>
 
     <!-- Catatan Validator jika ada -->
-    @if($pertanyaan->catatan_validator)
+    @if($pertanyaan->catatan_validator && (int)$pertanyaan->status !== \App\Models\Pertanyaan::MENUNGGU_VALIDASI && !$pertanyaan->is_pembaruan_menunggu_validasi)
         <div class="bg-amber-50 border border-amber-200 text-amber-900 p-4 rounded-2xl text-xs shadow-sm flex items-start gap-3">
             <div class="w-6 h-6 rounded-full bg-amber-200/80 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">

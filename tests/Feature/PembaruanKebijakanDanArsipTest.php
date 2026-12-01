@@ -67,6 +67,8 @@ class PembaruanKebijakanDanArsipTest extends TestCase
         (require base_path('database/migrations/2026_11_22_000001_add_nama_mahasiswa_to_pertanyaan_lanjutans.php'))->up();
         (require base_path('database/migrations/2026_11_28_000000_upgrade_pembaruan_kebijakan_and_arsip_system.php'))->up();
         (require base_path('database/migrations/2026_11_29_000000_add_follow_up_resolution_to_pertanyaan_lanjutans.php'))->up();
+        (require base_path('database/migrations/2026_12_01_000000_add_disetujui_oleh_to_pertanyaans_table.php'))->up();
+        (require base_path('database/migrations/2026_12_01_000001_align_pertanyaan_author_units.php'))->up();
 
         $this->kategori = Kategori::create([
             'nama_kategori' => 'Akademik',
@@ -833,5 +835,464 @@ class PembaruanKebijakanDanArsipTest extends TestCase
         $ticket->refresh();
         $this->assertSame(\App\Models\PertanyaanLanjutan::DITUTUP, (int) $ticket->status);
         $this->assertSame('Isi pertanyaan belum jelas untuk ditindaklanjuti.', $ticket->catatan_penutupan);
+    }
+
+    public function test_validator_antrean_validasi_separates_perlu_ditinjau_and_menunggu_data_entry_with_unit_isolation(): void
+    {
+        $de16 = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'DE Teknik');
+        $val16 = $this->makeUser('validator', '16', User::STATUS_AKTIF, 'Validator Teknik');
+        $de11 = $this->makeUser('data_entry', '11', User::STATUS_AKTIF, 'DE Farmasi');
+
+        // Masuk tab Perlu Ditinjau unit 16 (2 item)
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'judul_pertanyaan' => 'Q&A Baru Menunggu Review Unit 16',
+            'isi_jawaban' => 'Jawaban pengajuan baru',
+            'status' => Pertanyaan::MENUNGGU_VALIDASI,
+        ]);
+
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'judul_pertanyaan' => 'Pembaruan Kebijakan Siap Ditinjau Unit 16',
+            'isi_jawaban' => 'Jawaban lama tayang',
+            'draft_jawaban' => 'Jawaban baru usulan',
+            'status' => Pertanyaan::DISETUJUI,
+            'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_MENUNGGU,
+            'catatan_pembaruan' => 'Sesuaikan aturan terbaru',
+        ]);
+
+        // Masuk tab Menunggu Data Entry unit 16 (2 item)
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'judul_pertanyaan' => 'Q&A Ditolak Menunggu Revisi DE Unit 16',
+            'isi_jawaban' => 'Jawaban awal kurang lengkap',
+            'status' => Pertanyaan::DITOLAK,
+            'catatan_validator' => 'Tambahkan prosedur detail',
+        ]);
+
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'judul_pertanyaan' => 'Kebijakan Perlu Pembaruan Oleh DE Unit 16',
+            'isi_jawaban' => 'Jawaban lama masih tayang',
+            'status' => Pertanyaan::DISETUJUI,
+            'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_PERLU,
+            'target_data_entry_id' => $de16->id,
+            'catatan_pembaruan' => 'Update syarat semester ganjil',
+        ]);
+
+        // Tidak boleh muncul di Antrean Validasi: Disetujui tenang, Draft, Diarsipkan, dan unit lain
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'disetujui_oleh' => $val16->id,
+            'judul_pertanyaan' => 'Q&A Sudah Tayang Tenang Unit 16',
+            'isi_jawaban' => 'Jawaban final',
+            'status' => Pertanyaan::DISETUJUI,
+        ]);
+
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'judul_pertanyaan' => 'Q&A Draft Internal Unit 16',
+            'isi_jawaban' => 'Draf',
+            'status' => Pertanyaan::DRAFT,
+        ]);
+
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'judul_pertanyaan' => 'Q&A Diarsipkan Unit 16',
+            'isi_jawaban' => 'Arsip',
+            'status' => Pertanyaan::DIARSIPKAN,
+        ]);
+
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '11',
+            'user_id' => $de11->id,
+            'judul_pertanyaan' => 'Q&A Menunggu Unit Lain 11',
+            'isi_jawaban' => 'Konten farmasi',
+            'status' => Pertanyaan::MENUNGGU_VALIDASI,
+        ]);
+
+        // Default tab: Perlu Ditinjau
+        $resDitinjau = $this->withSession($this->sessionFor($val16))
+            ->get(route('validator.index'));
+
+        $resDitinjau->assertOk()
+            ->assertSee('Antrean Validasi')
+            ->assertSee('Konten Tervalidasi')
+            ->assertSee('Perlu Ditinjau (2)')
+            ->assertSee('Menunggu Data Entry (2)')
+            ->assertSee('Q&A Baru Menunggu Review Unit 16')
+            ->assertSee('Pembaruan Kebijakan Siap Ditinjau Unit 16')
+            ->assertDontSee('Q&A Ditolak Menunggu Revisi DE Unit 16')
+            ->assertDontSee('Kebijakan Perlu Pembaruan Oleh DE Unit 16')
+            ->assertDontSee('Q&A Sudah Tayang Tenang Unit 16')
+            ->assertDontSee('Q&A Draft Internal Unit 16')
+            ->assertDontSee('Q&A Diarsipkan Unit 16')
+            ->assertDontSee('Q&A Menunggu Unit Lain 11');
+
+        // Tab kedua: Menunggu Data Entry
+        $resMenungguDe = $this->withSession($this->sessionFor($val16))
+            ->get(route('validator.index', ['status' => 'menunggu_data_entry']));
+
+        $resMenungguDe->assertOk()
+            ->assertSee('Q&A Ditolak Menunggu Revisi DE Unit 16')
+            ->assertSee('Kebijakan Perlu Pembaruan Oleh DE Unit 16')
+            ->assertSee('Ditugaskan ke DE Teknik (belum diambil)')
+            ->assertSee('Menunggu revisi dari DE Teknik')
+            ->assertDontSee('Q&A Baru Menunggu Review Unit 16')
+            ->assertDontSee('Pembaruan Kebijakan Siap Ditinjau Unit 16')
+            ->assertDontSee('Q&A Sudah Tayang Tenang Unit 16')
+            ->assertDontSee('Q&A Menunggu Unit Lain 11');
+    }
+
+    public function test_validator_konten_tervalidasi_displays_3_summary_cards_unit_isolation_and_author_validator_labels(): void
+    {
+        $de16 = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'DE Teknik A');
+        $valA = $this->makeUser('validator', '16', User::STATUS_AKTIF, 'Validator Alpha');
+        $valB = $this->makeUser('validator', '16', User::STATUS_AKTIF, 'Validator Beta');
+        $sa = $this->makeUser('super_admin', 'umum', User::STATUS_AKTIF, 'Super Admin Pusat');
+        $val11 = $this->makeUser('validator', '11', User::STATUS_AKTIF, 'Validator Farmasi');
+
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'disetujui_oleh' => $valA->id,
+            'disetujui_pada' => now(),
+            'judul_pertanyaan' => 'Q&A Validasi Alpha',
+            'isi_jawaban' => 'Jawaban tayang oleh Alpha',
+            'status' => Pertanyaan::DISETUJUI,
+        ]);
+
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'disetujui_oleh' => $valB->id,
+            'disetujui_pada' => now(),
+            'judul_pertanyaan' => 'Q&A Validasi Beta Dalam Pembaruan',
+            'isi_jawaban' => 'Jawaban tayang oleh Beta',
+            'status' => Pertanyaan::DISETUJUI,
+            'status_pembaruan' => Pertanyaan::STATUS_PEMBARUAN_PERLU,
+            'catatan_pembaruan' => 'Perbarui lampiran',
+        ]);
+
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $sa->id,
+            'disetujui_oleh' => $sa->id,
+            'disetujui_pada' => now(),
+            'judul_pertanyaan' => 'Q&A Publikasi Langsung Super Admin',
+            'isi_jawaban' => 'Jawaban langsung SA',
+            'status' => Pertanyaan::DISETUJUI,
+        ]);
+
+        // Diarsipkan di unit 16 tidak boleh tampil di Konten Tervalidasi Validator
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de16->id,
+            'disetujui_oleh' => $valA->id,
+            'judul_pertanyaan' => 'Q&A Diarsipkan Tidak Tampil',
+            'isi_jawaban' => 'Konten arsip',
+            'status' => Pertanyaan::DIARSIPKAN,
+        ]);
+
+        // Unit lain tidak boleh bocor
+        Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '11',
+            'user_id' => $val11->id,
+            'disetujui_oleh' => $val11->id,
+            'judul_pertanyaan' => 'Q&A Tayang Unit 11',
+            'isi_jawaban' => 'Jawaban Farmasi',
+            'status' => Pertanyaan::DISETUJUI,
+        ]);
+
+        $res = $this->withSession($this->sessionFor($valA))
+            ->get(route('validator.tervalidasi'));
+
+        $res->assertOk()
+            ->assertSee('Konten Tervalidasi')
+            ->assertSee('Fakultas Teknik')
+            ->assertSee('Tayang di Unit Ini')
+            ->assertSee('Dalam Siklus Pembaruan')
+            ->assertSee('Divalidasi oleh Saya')
+            ->assertSee('Q&A Validasi Alpha')
+            ->assertSee('Q&A Validasi Beta Dalam Pembaruan')
+            ->assertSee('Q&A Publikasi Langsung Super Admin')
+            ->assertSee('DE Teknik A')
+            ->assertSee('Validator Alpha')
+            ->assertSee('Langsung oleh Super Admin')
+            ->assertSee('Minta Pembaruan')
+            ->assertDontSee('+ Buat Pengetahuan')
+            ->assertDontSee('Arsipkan')
+            ->assertDontSee('Diarsipkan')
+            ->assertDontSee('Semua Unit')
+            ->assertDontSee('Q&A Diarsipkan Tidak Tampil')
+            ->assertDontSee('Q&A Tayang Unit 11');
+
+        // Filter Divalidasi oleh Saya
+        $this->withSession($this->sessionFor($valA))
+            ->get(route('validator.tervalidasi', ['validated_by' => 'me']))
+            ->assertOk()
+            ->assertSee('Q&A Validasi Alpha')
+            ->assertDontSee('Q&A Validasi Beta Dalam Pembaruan')
+            ->assertDontSee('Q&A Publikasi Langsung Super Admin');
+
+        // Filter Status: Perlu Pembaruan
+        $this->withSession($this->sessionFor($valA))
+            ->get(route('validator.tervalidasi', ['status' => 'perlu_pembaruan']))
+            ->assertOk()
+            ->assertSee('Q&A Validasi Beta Dalam Pembaruan')
+            ->assertDontSee('Q&A Validasi Alpha');
+
+        // Filter Status: Tayang
+        $this->withSession($this->sessionFor($valA))
+            ->get(route('validator.tervalidasi', ['status' => 'tayang']))
+            ->assertOk()
+            ->assertSee('Q&A Validasi Alpha')
+            ->assertSee('Q&A Publikasi Langsung Super Admin')
+            ->assertDontSee('Q&A Validasi Beta Dalam Pembaruan');
+    }
+
+    public function test_validator_konten_tervalidasi_minta_pembaruan_full_lifecycle_updates_tabs_and_disetujui_oleh(): void
+    {
+        $de = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'DE Aktif Teknik');
+        $val1 = $this->makeUser('validator', '16', User::STATUS_AKTIF, 'Validator Pertama');
+        $val2 = $this->makeUser('validator', '16', User::STATUS_AKTIF, 'Validator Kedua');
+
+        $faq = Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $de->id,
+            'disetujui_oleh' => $val1->id,
+            'disetujui_pada' => now()->subDay(),
+            'judul_pertanyaan' => 'Syarat Pengajuan Yudisium Teknik',
+            'isi_jawaban' => 'Minimal 144 SKS tanpa nilai E.',
+            'status' => Pertanyaan::DISETUJUI,
+            'catatan_validator' => 'Catatan awal sebelum tayang tidak boleh muncul lagi',
+        ]);
+
+        // 1. Validator Kedua meminta pembaruan dari halaman Konten Tervalidasi
+        $this->withSession($this->sessionFor($val2))
+            ->from(route('validator.tervalidasi'))
+            ->post(route('pertanyaan.mintaPembaruan', $faq->id), [
+                'catatan_pembaruan' => 'Sesuaikan kebijakan TOEFL terbaru 2026.',
+            ])
+            ->assertRedirect(route('validator.tervalidasi'));
+
+        $faq->refresh();
+        $this->assertSame(Pertanyaan::DISETUJUI, (int) $faq->status);
+        $this->assertSame(Pertanyaan::STATUS_PEMBARUAN_PERLU, $faq->status_pembaruan);
+        $this->assertSame($de->id, $faq->target_data_entry_id);
+        $this->assertNull($faq->catatan_validator);
+
+        // Mahasiswa tetap melihat jawaban lama
+        $this->get(route('mahasiswa.search', ['q' => 'Yudisium Teknik']))
+            ->assertOk()
+            ->assertSee('Minimal 144 SKS tanpa nilai E.');
+
+        // Tabel Konten Tervalidasi menunjukkan status Perlu Pembaruan
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.tervalidasi'))
+            ->assertOk()
+            ->assertSee('Syarat Pengajuan Yudisium Teknik')
+            ->assertSee('Perlu Pembaruan');
+
+        // Antrean Validasi -> filter Menunggu Data Entry menampilkan progres tugas
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.index', ['status' => 'menunggu_data_entry']))
+            ->assertOk()
+            ->assertSee('Syarat Pengajuan Yudisium Teknik')
+            ->assertSee('Ditugaskan ke DE Aktif Teknik');
+
+        // Filter Perlu Ditinjau belum menampilkan item karena masih dikerjakan DE
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.index', ['status' => 'perlu_ditinjau']))
+            ->assertOk()
+            ->assertDontSee('Syarat Pengajuan Yudisium Teknik');
+
+        // 2. Data Entry mengirimkan pembaruan jawaban
+        $this->withSession($this->sessionFor($de))
+            ->put(route('pertanyaan.update', $faq->id), [
+                'kategori_id' => $this->kategori->id,
+                'judul_pertanyaan' => 'Syarat Pengajuan Yudisium Teknik',
+                'isi_jawaban' => 'Minimal 144 SKS tanpa nilai E dan skor TOEFL min 450.',
+                'tags' => ['yudisium', 'toefl'],
+            ])
+            ->assertRedirect(route('pertanyaan.index'));
+
+        // Berpindah ke Perlu Ditinjau di Antrean Validasi
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.index', ['status' => 'perlu_ditinjau']))
+            ->assertOk()
+            ->assertSee('Syarat Pengajuan Yudisium Teknik')
+            ->assertSee('Minimal 144 SKS tanpa nilai E.')
+            ->assertSee('Minimal 144 SKS tanpa nilai E dan skor TOEFL min 450.');
+
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.index', ['status' => 'menunggu_data_entry']))
+            ->assertOk()
+            ->assertSee('Menunggu Data Entry (0)')
+            ->assertSee('Tidak ada pengajuan')
+            ->assertViewHas('pertanyaans', fn($list) => $list->isEmpty());
+
+        // 3. Validator Kedua klaim & memastikan komentar pra-tayang/lama tidak muncul di form catatan
+        $this->withSession($this->sessionFor($val2))
+            ->post(route('validator.ambilReview', $faq->id))
+            ->assertRedirect();
+
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.index', ['status' => 'perlu_ditinjau']))
+            ->assertOk()
+            ->assertDontSee('Catatan awal sebelum tayang tidak boleh muncul lagi');
+
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.show', $faq->id))
+            ->assertOk()
+            ->assertDontSee('Catatan awal sebelum tayang tidak boleh muncul lagi');
+
+        // Simulasikan baris lama yang masih menyimpan catatan_validator sebelum perbaikan: form textarea tetap kosong
+        $faq->update(['catatan_validator' => 'Catatan sisa pra-tayang']);
+
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.show', $faq->id))
+            ->assertOk()
+            ->assertDontSee('Catatan sisa pra-tayang');
+
+        $htmlAntrean = $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.index', ['status' => 'perlu_ditinjau']))
+            ->assertOk()
+            ->getContent();
+        $this->assertMatchesRegularExpression('/id="detailCatatan"[^>]*>\s*<\/textarea>/', $htmlAntrean);
+
+        $this->withSession($this->sessionFor($val2))
+            ->put(route('validator.updateStatus', $faq->id), [
+                'status' => Pertanyaan::DISETUJUI,
+                'catatan_validator' => 'Sesuai SK terbaru.',
+                'redirect_status' => 'perlu_ditinjau',
+            ])
+            ->assertRedirect(route('validator.index', ['status' => 'perlu_ditinjau']));
+
+        $faq->refresh();
+        $this->assertSame(Pertanyaan::DISETUJUI, (int) $faq->status);
+        $this->assertNull($faq->status_pembaruan);
+        $this->assertSame($val2->id, $faq->disetujui_oleh);
+        $this->assertNotNull($faq->disetujui_pada);
+        $this->assertSame('Minimal 144 SKS tanpa nilai E dan skor TOEFL min 450.', $faq->isi_jawaban);
+
+        // Tidak lagi ada di Antrean Validasi, kini tampil Tayang dengan Validator Kedua di Konten Tervalidasi
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.index', ['status' => 'perlu_ditinjau']))
+            ->assertOk()
+            ->assertSee('Perlu Ditinjau (0)')
+            ->assertSee('Tidak ada pengajuan')
+            ->assertViewHas('pertanyaans', fn($list) => $list->isEmpty());
+
+        $this->withSession($this->sessionFor($val2))
+            ->get(route('validator.tervalidasi'))
+            ->assertOk()
+            ->assertSee('Syarat Pengajuan Yudisium Teknik')
+            ->assertSee('Validator Kedua')
+            ->assertSee('Tayang');
+    }
+
+    public function test_unit_author_alignment_migration_and_cross_unit_admin_updates_isolate_authors(): void
+    {
+        $sa = $this->makeUser('super_admin', 'umum', User::STATUS_AKTIF, 'Super Admin');
+        $deUmum = $this->makeUser('data_entry', 'umum', User::STATUS_AKTIF, 'DE Umum');
+        $deTeknik = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'DE Teknik');
+        $valUmum = $this->makeUser('validator', 'umum', User::STATUS_AKTIF, 'Validator Umum');
+        $valTeknik = $this->makeUser('validator', '16', User::STATUS_AKTIF, 'Validator Teknik');
+
+        // 1. Simulasi data warisan: Q&A Fakultas Teknik (16) namun penulis masih DE Umum, plus Q&A Fakultas Teknobiologi (17) tanpa DE unit 17
+        $faqTeknik = Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '16',
+            'user_id' => $deUmum->id,
+            'disetujui_oleh' => $valUmum->id,
+            'judul_pertanyaan' => 'Batas SKS Mahasiswa Teknik',
+            'isi_jawaban' => 'Maksimal 24 SKS sesuai IPS.',
+            'status' => Pertanyaan::DISETUJUI,
+        ]);
+
+        $faqBiotek = Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => '17',
+            'user_id' => $deUmum->id,
+            'judul_pertanyaan' => 'Aturan Lab Bioteknologi',
+            'isi_jawaban' => 'Wajib memakai jas lab.',
+            'status' => Pertanyaan::DISETUJUI,
+        ]);
+
+        (require base_path('database/migrations/2026_12_01_000001_align_pertanyaan_author_units.php'))->up();
+
+        $faqTeknik->refresh();
+        $faqBiotek->refresh();
+        $this->assertSame($deTeknik->id, $faqTeknik->user_id);
+        $this->assertNull($faqTeknik->disetujui_oleh);
+        $this->assertSame($sa->id, $faqBiotek->user_id);
+
+        $this->withSession($this->sessionFor($valTeknik))
+            ->get(route('validator.tervalidasi'))
+            ->assertOk()
+            ->assertSee('Batas SKS Mahasiswa Teknik')
+            ->assertSee('DE Teknik')
+            ->assertDontSee('DE Umum');
+
+        // 2. Super Admin memindahkan Q&A dari Umum ke Teknik -> penulis otomatis beralih dari DE Umum ke DE Teknik
+        $faqPindah = Pertanyaan::create([
+            'kategori_id' => $this->kategori->id,
+            'fakultas' => 'umum',
+            'user_id' => $deUmum->id,
+            'judul_pertanyaan' => 'Kebijakan Skripsi Umum Awalnya',
+            'isi_jawaban' => 'Jawaban awal umum.',
+            'status' => Pertanyaan::DISETUJUI,
+        ]);
+
+        $this->withSession($this->sessionFor($sa))
+            ->put(route('superadmin.pertanyaan.update', $faqPindah->id), [
+                'kategori_id' => $this->kategori->id,
+                'fakultas' => '16',
+                'judul_pertanyaan' => 'Kebijakan Skripsi Teknik Khusus',
+                'isi_jawaban' => 'Jawaban khusus Fakultas Teknik.',
+                'status' => Pertanyaan::DISETUJUI,
+            ])
+            ->assertRedirect(route('superadmin.pertanyaan.index'));
+
+        $faqPindah->refresh();
+        $this->assertSame('16', $faqPindah->fakultas);
+        $this->assertSame($deTeknik->id, $faqPindah->user_id);
+
+        // 3. Super Admin memindahkan user DE Teknik ke unit Hukum (12) -> Q&A unit 16 tidak lagi menunjuk user unit 12
+        $this->withSession($this->sessionFor($sa))
+            ->put(route('superadmin.users.update', $deTeknik->id), [
+                'name' => $deTeknik->name,
+                'email' => $deTeknik->email,
+                'role' => 'data_entry',
+                'unit' => '12',
+                'status' => User::STATUS_AKTIF,
+            ])
+            ->assertRedirect(route('superadmin.index'));
+
+        $faqTeknik->refresh();
+        $this->assertNotSame($deTeknik->id, $faqTeknik->user_id);
+        $this->assertSame($sa->id, $faqTeknik->user_id);
     }
 }

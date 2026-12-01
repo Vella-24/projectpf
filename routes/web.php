@@ -82,16 +82,14 @@ Route::post('/notifikasi/baca-semua', [PertanyaanController::class, 'bacaSemuaNo
 // Resource Route untuk CRUD Kategori
 Route::resource('kategori', KategoriController::class);
 
-// Route validator akademik menangani dashboard review dan validasi FAQ
+// Route validator akademik menangani Antrean Validasi & Konten Tervalidasi
 Route::prefix('validator')->middleware(CheckRole::class . ':validator')->group(function () {
     Route::get('/', [ValidatorController::class, 'index'])->name('validator.index');
+    Route::get('/konten-tervalidasi', [ValidatorController::class, 'tervalidasi'])->name('validator.tervalidasi');
     Route::get('/pertanyaan/{id}', [ValidatorController::class, 'show'])->name('validator.show');
     Route::put('/pertanyaan/{id}/status', [ValidatorController::class, 'updateStatus'])->name('validator.updateStatus');
-    Route::post(
-    '/{id}/ambil-review',
-    [ValidatorController::class, 'ambilReview']
-)->name('validator.ambilReview');
-    });
+    Route::post('/{id}/ambil-review', [ValidatorController::class, 'ambilReview'])->name('validator.ambilReview');
+});
 
 // Super Admin Routes
 Route::prefix('superadmin')->middleware(CheckRole::class . ':super_admin')->group(function () {

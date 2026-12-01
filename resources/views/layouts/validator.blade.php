@@ -105,14 +105,25 @@
                 <div class="space-y-1">
                     <p class="text-[10px] font-bold uppercase tracking-wider text-white/40 px-3 mb-2">MENU UTAMA</p>
 
-                    <!-- Validasi Konten -->
+                    <!-- 1. Antrean Validasi -->
                     <a href="{{ route('validator.index') }}" 
-                       class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 {{ request()->routeIs('validator.*') ? 'bg-white/15 text-white shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white' }}">
+                       class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 {{ (request()->routeIs('validator.index') || request()->routeIs('validator.show')) ? 'bg-white/15 text-white shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white' }}">
                         <div class="flex items-center gap-3">
-                            <svg class="w-4 h-4 {{ request()->routeIs('validator.*') ? 'text-rose-200' : 'text-white/60' }}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <svg class="w-4 h-4 {{ (request()->routeIs('validator.index') || request()->routeIs('validator.show')) ? 'text-rose-200' : 'text-white/60' }}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                            </svg>
+                            <span>Antrean Validasi</span>
+                        </div>
+                    </a>
+
+                    <!-- 2. Konten Tervalidasi -->
+                    <a href="{{ route('validator.tervalidasi') }}" 
+                       class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 {{ request()->routeIs('validator.tervalidasi') ? 'bg-white/15 text-white shadow-sm' : 'text-white/75 hover:bg-white/10 hover:text-white' }}">
+                        <div class="flex items-center gap-3">
+                            <svg class="w-4 h-4 {{ request()->routeIs('validator.tervalidasi') ? 'text-rose-200' : 'text-white/60' }}" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                             </svg>
-                            <span>Validasi Konten</span>
+                            <span>Konten Tervalidasi</span>
                         </div>
                     </a>
 

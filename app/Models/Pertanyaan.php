@@ -45,6 +45,8 @@ class Pertanyaan extends Model
         'catatan_validator',
         'validator_id',
         'review_diambil_pada',
+        'disetujui_oleh',
+        'disetujui_pada',
         'diarsipkan_oleh',
         'diarsipkan_pada',
         'alasan_arsip',
@@ -57,6 +59,7 @@ class Pertanyaan extends Model
         'pembaruan_diminta_pada' => 'datetime',
         'pembaruan_diambil_pada' => 'datetime',
         'review_diambil_pada' => 'datetime',
+        'disetujui_pada' => 'datetime',
         'diarsipkan_pada' => 'datetime',
     ];
 
@@ -171,6 +174,11 @@ class Pertanyaan extends Model
     public function validator()
     {
         return $this->belongsTo(User::class, 'validator_id');
+    }
+
+    public function disetujuiOleh()
+    {
+        return $this->belongsTo(User::class, 'disetujui_oleh');
     }
 
     public function sumberPertanyaanLanjutan()

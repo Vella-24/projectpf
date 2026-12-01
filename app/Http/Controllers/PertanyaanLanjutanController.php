@@ -461,6 +461,7 @@ class PertanyaanLanjutanController extends Controller
                     'pembaruan_diambil_pada' => now(),
                     'pembaruan_diperbarui_oleh' => $userId,
                     'catatan_pembaruan' => "Pembaruan dari tiket pertanyaan mahasiswa #{$tugas->id}.",
+                    'catatan_validator' => null,
                     'validator_id' => null,
                     'review_diambil_pada' => null,
                 ]);
@@ -470,7 +471,7 @@ class PertanyaanLanjutanController extends Controller
                     'pembaruan_menunggu',
                     'Pembaruan Jawaban Menunggu Validasi',
                     "Data Entry mengajukan pembaruan jawaban FAQ \"{$faqAsal->judul_pertanyaan}\" berdasarkan masukan tiket mahasiswa #{$tugas->id}.",
-                    route('validator.index', ['status' => 'pembaruan'])
+                    route('validator.index', ['status' => 'perlu_ditinjau'])
                 );
 
                 $tugas->update([
@@ -573,6 +574,8 @@ class PertanyaanLanjutanController extends Controller
                     'isi_jawaban' => $validated['isi_jawaban'],
                     'status' => $statusBaru,
                     'catatan_validator' => null,
+                    'disetujui_oleh' => $statusBaru === Pertanyaan::DISETUJUI ? $userId : $faqBaru->disetujui_oleh,
+                    'disetujui_pada' => $statusBaru === Pertanyaan::DISETUJUI ? now() : $faqBaru->disetujui_pada,
                 ]);
 
                 if ($jawabanLama !== $validated['isi_jawaban']) {
@@ -592,6 +595,8 @@ class PertanyaanLanjutanController extends Controller
                     'isi_jawaban' => $validated['isi_jawaban'],
                     'status' => $statusBaru,
                     'catatan_validator' => null,
+                    'disetujui_oleh' => $statusBaru === Pertanyaan::DISETUJUI ? $userId : null,
+                    'disetujui_pada' => $statusBaru === Pertanyaan::DISETUJUI ? now() : null,
                 ]);
 
                 $tugas->faq_baru_id = $faqBaru->id;
