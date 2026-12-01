@@ -620,9 +620,6 @@ class PertanyaanLanjutanController extends Controller
                 $tugas->update([
                     'status' => PertanyaanLanjutan::DIJAWAB
                 ]);
-                try {
-                    $faqBaru->searchable();
-                } catch (\Throwable $e) {}
             }
         });
 

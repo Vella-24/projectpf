@@ -151,11 +151,6 @@ class AdminController extends Controller
         }
 
         $pertanyaan->tags()->sync(array_unique($idTags));
-        try {
-            $pertanyaan->searchable();
-        } catch (\Throwable $e) {
-            // Meilisearch offline, simpan ke database tetap berhasil
-        }
 
         $pesan = (int) $validated['status'] === Pertanyaan::DISETUJUI
             ? 'Pertanyaan baru berhasil dibuat dan langsung dipublikasikan ke halaman mahasiswa!'
@@ -257,15 +252,6 @@ class AdminController extends Controller
         });
 
         $pertanyaan->refresh();
-        try {
-            if ((int) $pertanyaan->status === Pertanyaan::DISETUJUI) {
-                $pertanyaan->searchable();
-            } else {
-                $pertanyaan->unsearchable();
-            }
-        } catch (\Throwable $e) {
-            // Meilisearch offline
-        }
 
         return redirect()->route('superadmin.pertanyaan.index')->with('sukses', 'Pertanyaan berhasil diperbarui!');
     }
@@ -373,12 +359,6 @@ class AdminController extends Controller
                 ->with('error', 'Status pertanyaan telah berubah dan tidak lagi berstatus Disetujui.');
         }
 
-        try {
-            $hasil->searchable();
-        } catch (\Throwable $e) {
-            // Meilisearch offline
-        }
-
         return redirect()->route('pertanyaan.show', $hasil->id)
             ->with('sukses', 'Pembaruan Langsung berhasil disimpan! Jawaban lama otomatis tersimpan di riwayat arsip dan jawaban terbaru langsung tayang di halaman mahasiswa.');
     }
@@ -417,12 +397,6 @@ class AdminController extends Controller
             return back()->with('error', 'Hanya pertanyaan berstatus Disetujui yang dapat diarsipkan.');
         }
 
-        try {
-            $archived->unsearchable();
-        } catch (\Throwable $e) {
-            // Meilisearch offline
-        }
-
         return back()->with('sukses', 'Pertanyaan berhasil diarsipkan dan disembunyikan dari pencarian mahasiswa.');
     }
 
@@ -450,12 +424,6 @@ class AdminController extends Controller
 
         if (!$restored) {
             return back()->with('error', 'Pertanyaan ini tidak berada dalam status Diarsipkan.');
-        }
-
-        try {
-            $restored->searchable();
-        } catch (\Throwable $e) {
-            // Meilisearch offline
         }
 
         return back()->with('sukses', 'Pertanyaan berhasil diaktifkan kembali dan tayang di halaman mahasiswa.');

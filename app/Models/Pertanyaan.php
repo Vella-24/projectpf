@@ -4,11 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Laravel\Scout\Searchable;
 
 class Pertanyaan extends Model
 {
-    use HasFactory, Searchable;
+    use HasFactory;
 
     // Status Integer Constants
     public const DRAFT = 0;
@@ -172,27 +171,6 @@ class Pertanyaan extends Model
     public function validator()
     {
         return $this->belongsTo(User::class, 'validator_id');
-    }
-
-    public function toSearchableArray(): array
-    {
-        $this->loadMissing(['kategori', 'tags']);
-
-        return [
-            'id' => (int) $this->id,
-            'judul_pertanyaan' => (string) $this->judul_pertanyaan,
-            'isi_jawaban' => (string) $this->isi_jawaban,
-            'kategori_id' => (int) $this->kategori_id,
-            'kategori_nama' => (string) ($this->kategori->nama_kategori ?? ''),
-            'fakultas' => (string) ($this->fakultas ?? 'umum'),
-            'tags' => $this->tags ? $this->tags->pluck('nama_tag')->implode(' ') : '',
-            'status' => (int) $this->status,
-        ];
-    }
-
-    public function shouldBeSearchable(): bool
-    {
-        return (int) $this->status === self::DISETUJUI;
     }
 
     public function sumberPertanyaanLanjutan()

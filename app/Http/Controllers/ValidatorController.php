@@ -239,11 +239,6 @@ class ValidatorController extends Controller
         }
 
         if ($outcome['status'] === 'policy_approved') {
-            try {
-                $outcome['pertanyaan']->searchable();
-            } catch (\Throwable $e) {
-            }
-
             $redirectStatus = $request->input('redirect_status', '1');
             return redirect()->route('validator.index', ['status' => $redirectStatus])
                 ->with('sukses', 'Pembaruan jawaban berhasil disetujui! Jawaban lama tersimpan di riwayat arsip, jawaban baru langsung tayang, dan pertanyaan kembali terkunci.');
@@ -253,13 +248,6 @@ class ValidatorController extends Controller
             $redirectStatus = $request->input('redirect_status', '1');
             return redirect()->route('validator.index', ['status' => $redirectStatus])
                 ->with('sukses', 'Pembaruan jawaban ditolak dan dikembalikan ke Data Entry unit untuk diperbaiki ulang. Jawaban lama tetap tayang di halaman mahasiswa.');
-        }
-
-        if ((int) $validated['status'] === Pertanyaan::DISETUJUI) {
-            try {
-                $outcome['pertanyaan']->searchable();
-            } catch (\Throwable $e) {
-            }
         }
 
         $statusText = (int) $validated['status'] === Pertanyaan::DISETUJUI ? 'disetujui' : 'ditolak';

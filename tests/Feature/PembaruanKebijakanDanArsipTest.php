@@ -9,7 +9,6 @@ use App\Models\RiwayatJawaban;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -21,7 +20,6 @@ class PembaruanKebijakanDanArsipTest extends TestCase
     {
         parent::setUp();
 
-        Config::set('scout.driver', 'null');
         Schema::dropAllTables();
 
         $migrations = [
@@ -114,6 +112,47 @@ class PembaruanKebijakanDanArsipTest extends TestCase
             'isi_jawaban' => $jawaban,
             'status' => Pertanyaan::DISETUJUI,
         ]);
+    }
+
+    public function test_data_entry_can_save_new_question_without_search_service(): void
+    {
+        $dataEntry = $this->makeUser('data_entry', '16');
+
+        $this->withSession($this->sessionFor($dataEntry))
+            ->post(route('pertanyaan.store'), [
+                'kategori_id' => $this->kategori->id,
+                'judul_pertanyaan' => 'Cara mengajukan dispensasi kuliah',
+                'isi_jawaban' => 'Ajukan permohonan kepada fakultas.',
+                'status' => Pertanyaan::MENUNGGU_VALIDASI,
+                'tags' => ['dispensasi'],
+            ])
+            ->assertRedirect(route('pertanyaan.index'))
+            ->assertSessionHas('sukses', 'Pertanyaan berhasil dikirim dan menunggu validasi.');
+
+        $this->assertDatabaseHas('pertanyaans', [
+            'judul_pertanyaan' => 'Cara mengajukan dispensasi kuliah',
+            'status' => Pertanyaan::MENUNGGU_VALIDASI,
+        ]);
+    }
+
+    public function test_homepage_search_and_suggestions_return_published_questions_without_search_service(): void
+    {
+        $faq = $this->createPublishedQuestion(
+            null,
+            'umum',
+            'Cara mengajukan dispensasi kuliah',
+            'Ajukan permohonan kepada fakultas.'
+        );
+
+        $this->get(route('mahasiswa.index', ['q' => 'mengajukan dispensasi']))
+            ->assertOk()
+            ->assertSee($faq->judul_pertanyaan)
+            ->assertSee($faq->isi_jawaban);
+
+        $this->getJson(route('mahasiswa.suggest', ['q' => 'Cara mengajukan dispensasi kuliah']))
+            ->assertOk()
+            ->assertJsonPath('matches.0.id', $faq->id)
+            ->assertJsonPath('matches.0.judul_pertanyaan', $faq->judul_pertanyaan);
     }
 
     public function test_published_question_is_locked_for_data_entry_edit_and_delete(): void
@@ -214,7 +253,6 @@ class PembaruanKebijakanDanArsipTest extends TestCase
         $this->assertSame(Pertanyaan::DIARSIPKAN, $faq->status);
         $this->assertSame($sa->id, $faq->diarsipkan_oleh);
         $this->assertSame('Diganti peraturan semester baru', $faq->alasan_arsip);
-        $this->assertFalse($faq->shouldBeSearchable());
 
         // Tersembunyi dari pencarian mahasiswa & suggest & follow-up
         $this->get(route('mahasiswa.search', ['q' => 'Kebijakan Cuti Lama']))
@@ -236,7 +274,6 @@ class PembaruanKebijakanDanArsipTest extends TestCase
         $faq->refresh();
         $this->assertSame(Pertanyaan::DISETUJUI, $faq->status);
         $this->assertNull($faq->diarsipkan_oleh);
-        $this->assertTrue($faq->shouldBeSearchable());
 
         $this->get(route('mahasiswa.search', ['q' => 'Kebijakan Cuti Lama']))
             ->assertStatus(200)

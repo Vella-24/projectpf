@@ -234,11 +234,6 @@ class PertanyaanController extends Controller
             $idTags[] = $tag->id;
         }
         $pertanyaan->tags()->sync(array_unique($idTags)); //simpen relasi ke tble pertanyaan_tag
-        try {
-            $pertanyaan->searchable();
-        } catch (\Throwable $e) {
-            // Meilisearch offline, simpan ke database tetap berhasil
-        }
 
         $pesan = (int) $validated['status'] === Pertanyaan::DRAFT
         ? 'Pertanyaan berhasil disimpan sebagai draft.'
@@ -580,12 +575,6 @@ class PertanyaanController extends Controller
 
         $service->sinkronkanTags($pertanyaan, $daftarTag);
 
-        try {
-            $pertanyaan->searchable();
-        } catch (\Throwable $e) {
-            // Meilisearch offline, update database tetap berhasil
-        }
-
         return redirect()->route('pertanyaan.index')->with('sukses', 'Data pertanyaan berhasil diperbarui!');
     }
 
@@ -917,23 +906,12 @@ class PertanyaanController extends Controller
         ]);
 
         $keyword = trim($request->q);
-
-        try {
-            $hasil = Pertanyaan::search($keyword)
-                ->where('status', 2)
-                ->query(function ($query) {
-                    $query->with(['kategori', 'user', 'tags'])
-                        ->where('status', 2);
-                })->get();
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Meilisearch search error: ' . $e->getMessage());
-            $hasil = Pertanyaan::with(['kategori', 'user', 'tags'])
-                ->where('status', 2)
-                ->where(function ($q) use ($keyword) {
-                    $q->where('judul_pertanyaan', 'like', "%{$keyword}%")
+        $hasil = Pertanyaan::with(['kategori', 'user', 'tags'])
+            ->where('status', Pertanyaan::DISETUJUI)
+            ->where(function ($q) use ($keyword) {
+                $q->where('judul_pertanyaan', 'like', "%{$keyword}%")
                     ->orWhere('isi_jawaban', 'like', "%{$keyword}%");
-                })->get();
-        }
+            })->get();
 
         return view('mahasiswa.search', compact('hasil', 'keyword'));
     }
@@ -1072,7 +1050,7 @@ class PertanyaanController extends Controller
     }
     /**
      * Auto-suggest FAQ menggunakan fuzzy matching berbasis PHP (Levenshtein Distance & Similar Text).
-     * Tidak bergantung pada Meilisearch sehingga tidak terbatas pada maksimal 2 typo per kata.
+     * Tidak bergantung pada layanan pencarian eksternal.
      * Cocok untuk skala FAQ kampus (puluhan hingga ratusan pertanyaan).
      */
     public function suggestFaq(Request $request)
