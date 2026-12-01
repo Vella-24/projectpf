@@ -517,6 +517,17 @@
                     Ajukan pertanyaan baru
                 </a>
             </div>
+            <div class="mt-4 rounded-2xl border border-rose-100 bg-white px-5 py-5">
+                <h3 class="font-bold text-gray-900">Bagikan ulasanmu tentang ASK UBAYA</h3>
+                <p class="mt-1 text-sm text-gray-500">Sudah mencoba ASK UBAYA? Ceritakan pengalaman dan masukanmu agar kami bisa terus berkembang.</p>
+                <a
+                    href="https://forms.gle/1JfnqdPt8hn4cNaj8"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="mt-3 inline-block break-all text-sm font-medium text-[#7C1224] underline hover:text-[#5C0A19]">
+                    https://forms.gle/1JfnqdPt8hn4cNaj8
+                </a>
+            </div>
         </section>
         @endif
     </main>
