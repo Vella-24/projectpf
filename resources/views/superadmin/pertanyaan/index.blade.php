@@ -146,15 +146,23 @@
     <!-- Tabel Daftar Pengetahuan -->
     <div class="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm text-gray-700">
+            <table class="w-full table-fixed text-left text-sm text-gray-700">
+                <colgroup>
+                    <col style="width: 4%">
+                    <col style="width: 20%">
+                    <col style="width: 14%">
+                    <col style="width: 12%">
+                    <col style="width: 14%">
+                    <col style="width: 36%">
+                </colgroup>
                 <thead>
                     <tr class="border-b border-gray-100 bg-gray-50/70 text-[11px] font-extrabold uppercase tracking-wider text-gray-400">
-                        <th class="py-4 px-4 w-12 text-center">NO</th>
-                        <th class="py-4 px-5 min-w-[220px]">PERTANYAAN & JAWABAN</th>
-                        <th class="py-4 px-4 whitespace-nowrap">KATEGORI</th>
-                        <th class="py-4 px-4 whitespace-nowrap">PENULIS</th>
-                        <th class="py-4 px-4 text-center whitespace-nowrap">STATUS</th>
-                        <th class="py-4 px-5 text-right whitespace-nowrap">AKSI</th>
+                        <th class="py-4 px-4 text-center">NO</th>
+                        <th class="py-4 px-5">PERTANYAAN & JAWABAN</th>
+                        <th class="py-4 px-4">KATEGORI</th>
+                        <th class="py-4 px-4">PENULIS</th>
+                        <th class="py-4 px-4 text-center">STATUS</th>
+                        <th class="py-4 px-5 text-right">AKSI</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 font-medium text-xs sm:text-sm">
@@ -178,60 +186,60 @@
                             </div>
                             @endif
                         </td>
-                        <td class="py-4 px-4 whitespace-nowrap">
+                        <td class="py-4 px-4">
                             <div class="flex flex-col gap-1 items-start">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-[#FFF5F6] text-[#741228] border border-rose-100">
+                                <span class="inline-flex max-w-full items-center whitespace-normal break-words px-2 py-0.5 rounded-lg text-xs font-semibold bg-[#FFF5F6] text-[#741228] border border-rose-100">
                                     {{ $item->kategori->nama_kategori ?? 'Umum' }}
                                 </span>
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold {{ $item->badge_class }}">
+                                <span class="inline-flex max-w-full items-center whitespace-normal break-words px-2 py-0.5 rounded-full border text-[10px] font-bold {{ $item->badge_class }}">
                                     {{ $item->nama_fakultas }}
                                 </span>
                             </div>
                         </td>
-                        <td class="py-4 px-4 whitespace-nowrap">
+                        <td class="py-4 px-4 break-words">
                             <p class="font-bold text-gray-800 text-xs">{{ $item->user->name ?? 'Sistem' }}</p>
                             <p class="text-[11px] text-gray-400 capitalize">{{ str_replace('_', ' ', $item->user->role ?? 'User') }}</p>
                         </td>
-                        <td class="py-4 px-4 text-center whitespace-nowrap">
+                        <td class="py-4 px-4 text-center">
                             @if($item->is_perlu_pembaruan)
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300">
+                                <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300">
                                     <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
                                     Perlu Pembaruan
                                 </span>
                             @elseif($item->is_pembaruan_menunggu_validasi)
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200">
                                     <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
                                     Pembaruan Ditinjau
                                 </span>
                             @elseif((int)$item->status === \App\Models\Pertanyaan::DRAFT)
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600 border border-gray-200">
+                                <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600 border border-gray-200">
                                     <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
                                     Draft
                                 </span>
                             @elseif((int)$item->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI)
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                     <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                                     Menunggu Validasi
                                 </span>
                             @elseif((int)$item->status === \App\Models\Pertanyaan::DITOLAK)
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
                                     <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                                     Ditolak / Perlu Revisi
                                 </span>
                             @elseif((int)$item->status === \App\Models\Pertanyaan::DIARSIPKAN)
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">
+                                <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">
                                     <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
                                     Diarsipkan
                                 </span>
                             @else
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                     Disetujui
                                 </span>
                             @endif
                         </td>
-                        <td class="py-4 px-5 text-right whitespace-nowrap">
-                            <div class="inline-flex items-center justify-end gap-1.5 flex-nowrap whitespace-nowrap">
+                        <td class="py-4 px-3 text-right">
+                            <div class="flex flex-wrap items-center justify-end gap-1.5">
                                 <a href="{{ route('pertanyaan.show', $item->id) }}" 
                                    class="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition whitespace-nowrap" 
                                    title="Lihat Detail & Riwayat Edit">
