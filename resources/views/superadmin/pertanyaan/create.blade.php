@@ -102,33 +102,32 @@
                            autocomplete="off"
                            class="w-full px-4 py-3 bg-white rounded-2xl border border-gray-200 text-xs sm:text-sm font-medium text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] transition shadow-2xs">
 
-                    <!-- Peringatan Kemiripan Fuzzy (Levenshtein Distance) - BLOKIR INPUT DUPLIKAT -->
+                    <!-- Peringatan Kemiripan Fuzzy (Levenshtein Distance) -->
                     <div id="kemiripan-wrapper" class="hidden mt-3">
-                        <div class="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs shadow-md transition-all">
+                        <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-xs shadow-md transition-all">
                             <div class="flex items-start gap-3">
-                                <span class="p-2 rounded-xl bg-rose-100 text-rose-700 shrink-0 mt-0.5">
+                                <span class="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0 mt-0.5">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                        <circle cx="12" cy="12" r="9" />
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                     </svg>
                                 </span>
                                 <div class="space-y-1">
-                                    <p class="font-extrabold text-rose-900 text-sm" id="kemiripan-title">
-                                        ⛔ Pertanyaan Tidak Dapat Dilanjutkan!
+                                    <p class="font-extrabold text-amber-900 text-sm" id="kemiripan-title">
+                                        ⚠️ Pertanyaan Serupa Terdeteksi!
                                     </p>
-                                    <p class="text-xs text-rose-800 leading-relaxed font-medium" id="kemiripan-desc">
-                                        Sistem mendeteksi pertanyaan ini serupa dengan data yang sudah ada di database. Demi mencegah duplikasi, <strong>tombol simpan dinonaktifkan</strong> sampai Anda mengubah rumusan pertanyaan.
+                                    <p class="text-xs text-amber-800 leading-relaxed font-medium" id="kemiripan-desc">
+                                        Sistem mendeteksi pertanyaan ini memiliki kemiripan dengan data yang sudah ada di database. Anda tetap dapat menyimpan draft atau mempublikasikannya langsung.
                                     </p>
                                 </div>
                             </div>
 
                             <!-- Daftar Pertanyaan Mirip -->
-                            <div id="daftar-pertanyaan-mirip" class="mt-3 space-y-2 border-t border-rose-200 pt-3">
+                            <div id="daftar-pertanyaan-mirip" class="mt-3 space-y-2 border-t border-amber-200 pt-3">
                                 <!-- Render dinamis via JS -->
                             </div>
 
-                            <div class="mt-3 pt-2.5 border-t border-rose-200 text-[11px] text-rose-700 font-medium">
-                                💡 <em>Silakan gunakan pertanyaan yang sudah ada, atau ubah teks pertanyaan Anda di atas agar tidak serupa.</em>
+                            <div class="mt-3 pt-2.5 border-t border-amber-200 text-[11px] text-amber-700 font-medium">
+                                💡 <em>Silakan periksa pertanyaan serupa di atas sebelum melanjutkan, atau sesuaikan rumusan pertanyaan Anda jika diperlukan.</em>
                             </div>
                         </div>
                     </div>
@@ -278,49 +277,16 @@
 
 @section('scripts')
 <script>
-    let adaKemiripanTerdeteksi = false;
-
     function submitDenganStatus(statusBaru) {
-        if (adaKemiripanTerdeteksi) {
-            alert('Pertanyaan tidak dapat disimpan karena terdeteksi serupa dengan pertanyaan yang sudah ada di database. Silakan ubah rumusan pertanyaan Anda.');
-            return false;
-        }
         document.getElementById('input-status').value = statusBaru;
         document.getElementById('form-pengetahuan').submit();
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        const formPengetahuan = document.getElementById('form-pengetahuan');
         const inputJudul = document.getElementById('judul_pertanyaan');
         const kemiripanWrapper = document.getElementById('kemiripan-wrapper');
         const daftarMirip = document.getElementById('daftar-pertanyaan-mirip');
         let timerDebounce = null;
-
-        function setSubmitButtonsState(isBlocked) {
-            adaKemiripanTerdeteksi = isBlocked;
-            const buttons = document.querySelectorAll('.btn-submit-action');
-            buttons.forEach(function(btn) {
-                if (isBlocked) {
-                    btn.disabled = true;
-                    btn.setAttribute('title', 'Tidak dapat menyimpan: Pertanyaan serupa terdeteksi.');
-                    btn.classList.add('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-                } else {
-                    btn.disabled = false;
-                    btn.removeAttribute('title');
-                    btn.classList.remove('opacity-40', 'cursor-not-allowed', 'pointer-events-none');
-                }
-            });
-        }
-
-        if (formPengetahuan) {
-            formPengetahuan.addEventListener('submit', function(e) {
-                if (adaKemiripanTerdeteksi) {
-                    e.preventDefault();
-                    alert('Pertanyaan tidak dapat disimpan karena terdeteksi serupa dengan pertanyaan yang sudah ada di database. Silakan ubah rumusan pertanyaan Anda.');
-                    return false;
-                }
-            });
-        }
 
         inputJudul.addEventListener('input', function() {
             const query = this.value.trim();
@@ -331,7 +297,6 @@
             if (query.length < 5) {
                 kemiripanWrapper.classList.add('hidden');
                 daftarMirip.innerHTML = '';
-                setSubmitButtonsState(false);
                 return;
             }
 
@@ -362,11 +327,10 @@
 
                 if (data.matches && data.matches.length > 0) {
                     renderPeringatanKemiripan(data.matches);
-                    setSubmitButtonsState(true); // BLOKIR tombol submit
+                    // Peringatan tetap ditampilkan, tombol tetap bisa ditekan
                 } else {
                     kemiripanWrapper.classList.add('hidden');
                     daftarMirip.innerHTML = '';
-                    setSubmitButtonsState(false); // BUKA KEMBALI tombol submit
                 }
             } catch (error) {
                 console.error('Gagal memeriksa kemiripan pertanyaan:', error);

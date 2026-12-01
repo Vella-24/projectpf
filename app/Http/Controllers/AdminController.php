@@ -125,15 +125,6 @@ class AdminController extends Controller
 
         $validated['fakultas'] = $validated['fakultas'] ?? 'umum';
 
-        // Cek kemiripan pertanyaan di server-side (hanya unit sendiri & umum)
-        $kemiripan = $this->temukanPertanyaanMirip($validated['judul_pertanyaan'], null, 70.0, $validated['fakultas']);
-        if ($kemiripan) {
-            $namaFak = \App\Helpers\FakultasHelper::getNamaByKode($kemiripan['fakultas'] ?? 'umum', true);
-            return back()->withInput()->withErrors([
-                'judul_pertanyaan' => "Pertanyaan tidak dapat disimpan karena terdeteksi serupa ({$kemiripan['kemiripan']}%) dengan pertanyaan yang sudah ada pada Unit {$namaFak}: \"{$kemiripan['judul_pertanyaan']}\". Silakan ubah teks pertanyaan agar tidak duplikat."
-            ]);
-        }
-
         $daftarTag = $validated['tags'] ?? [];
         unset($validated['tags']);
 
@@ -194,15 +185,6 @@ class AdminController extends Controller
         ]);
 
         $validated['fakultas'] = $validated['fakultas'] ?? 'umum';
-
-        // Cek kemiripan pertanyaan di server-side (hanya unit terkait & umum)
-        $kemiripan = $this->temukanPertanyaanMirip($validated['judul_pertanyaan'], $pertanyaan->id, 70.0, $validated['fakultas']);
-        if ($kemiripan) {
-            $namaFak = \App\Helpers\FakultasHelper::getNamaByKode($kemiripan['fakultas'] ?? 'umum', true);
-            return back()->withInput()->withErrors([
-                'judul_pertanyaan' => "Pertanyaan tidak dapat disimpan karena terdeteksi serupa ({$kemiripan['kemiripan']}%) dengan pertanyaan yang sudah ada pada Unit {$namaFak}: \"{$kemiripan['judul_pertanyaan']}\". Silakan ubah teks pertanyaan agar tidak duplikat."
-            ]);
-        }
 
         $daftarTag = $validated['tags'] ?? [];
         unset($validated['tags']);
