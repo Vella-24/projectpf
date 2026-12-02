@@ -466,13 +466,15 @@
                 @endif
             </div>
 
-            <!-- Sasaran Fakultas -->
-            <div class="pb-3 border-b border-gray-50">
-                <span class="text-[11px] text-gray-400 font-medium block mb-1">Sasaran Fakultas</span>
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-bold {{ $pertanyaan->badge_class }}">
-                    {{ $pertanyaan->nama_fakultas }}
-                </span>
-            </div>
+            @if(session('user.role') === 'super_admin')
+                <!-- Sasaran Fakultas -->
+                <div class="pb-3 border-b border-gray-50">
+                    <span class="text-[11px] text-gray-400 font-medium block mb-1">Sasaran Fakultas</span>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-bold {{ $pertanyaan->badge_class }}">
+                        {{ $pertanyaan->nama_fakultas }}
+                    </span>
+                </div>
+            @endif
 
             <!-- Kategori -->
             <div class="pb-3 border-b border-gray-50">

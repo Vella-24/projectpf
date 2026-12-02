@@ -323,16 +323,11 @@
                                 @endif
                             </td>
 
-                            <!-- Kategori & Sasaran -->
+                            <!-- Kategori -->
                             <td class="py-4 px-4 {{ $isFakultasDataEntry ? 'whitespace-normal break-words' : 'whitespace-nowrap' }} text-gray-600 font-medium">
-                                <div class="flex flex-col gap-1 items-start">
-                                    <span class="inline-flex {{ $isFakultasDataEntry ? 'max-w-full whitespace-normal break-words' : '' }} items-center px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[11px] font-medium">
-                                        {{ $item->kategori->nama_kategori ?? '-' }}
-                                    </span>
-                                    <span class="inline-flex {{ $isFakultasDataEntry ? 'max-w-full whitespace-normal break-words' : '' }} items-center px-2 py-0.5 rounded-full border text-[10px] font-bold {{ $item->badge_class }}">
-                                        {{ $item->nama_fakultas }}
-                                    </span>
-                                </div>
+                                <span class="inline-flex {{ $isFakultasDataEntry ? 'max-w-full whitespace-normal break-words' : '' }} items-center px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[11px] font-medium">
+                                    {{ $item->kategori->nama_kategori ?? '-' }}
+                                </span>
                             </td>
 
                             <!-- Status Badge dengan Titik Warna (Dot) -->

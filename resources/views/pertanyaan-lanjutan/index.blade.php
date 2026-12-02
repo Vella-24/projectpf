@@ -243,9 +243,11 @@
                                     $isDitanganiAdmin = $item->dataEntry && $item->dataEntry->role === 'super_admin';
                                 @endphp
 
-                                <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full {{ $itemFak === 'umum' ? 'bg-blue-50 text-blue-700 border border-blue-100' : 'bg-rose-50 text-[#741228] border border-rose-100' }}">
-                                    {{ $itemFak === 'umum' ? '🏛️' : '🎓' }} {{ $namaItemFak }}
-                                </span>
+                                @if(session('user.role') === 'super_admin')
+                                    <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full {{ $itemFak === 'umum' ? 'bg-blue-50 text-blue-700 border border-blue-100' : 'bg-rose-50 text-[#741228] border border-rose-100' }}">
+                                        {{ $itemFak === 'umum' ? '🏛️' : '🎓' }} {{ $namaItemFak }}
+                                    </span>
+                                @endif
                                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-bold">
                                     {{ $item->pertanyaan_id ? 'Jalur A · Lanjutan Q&A' : 'Jalur B · Pertanyaan Baru' }}
                                 </span>

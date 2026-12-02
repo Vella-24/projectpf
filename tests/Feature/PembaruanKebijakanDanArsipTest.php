@@ -1280,6 +1280,15 @@ class PembaruanKebijakanDanArsipTest extends TestCase
         $this->assertSame('16', $faqPindah->fakultas);
         $this->assertSame($deTeknik->id, $faqPindah->user_id);
 
+        // Tabel Data Entry hanya menampilkan badge kategori tanpa badge unit fakultas/umum berulang
+        $deHtml = $this->withSession($this->sessionFor($deTeknik))
+            ->get(route('pertanyaan.index'))
+            ->assertOk()
+            ->assertSee('Batas SKS Mahasiswa Teknik')
+            ->assertSee('Akademik')
+            ->getContent();
+        $this->assertDoesNotMatchRegularExpression('/<tbody[\s\S]*rounded-full border[^>]*>\s*Fakultas Teknik\s*<\/span>/', $deHtml);
+
         // 3. Super Admin memindahkan user DE Teknik ke unit Hukum (12) -> Q&A unit 16 tidak lagi menunjuk user unit 12
         $this->withSession($this->sessionFor($sa))
             ->put(route('superadmin.users.update', $deTeknik->id), [
