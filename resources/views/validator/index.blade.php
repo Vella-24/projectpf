@@ -99,6 +99,12 @@
             'fakultas' => $p->fakultas ?? 'umum',
             'nama_fakultas' => $p->nama_fakultas ?? 'Umum (Semua Mahasiswa)',
             'is_umum' => $isUmum,
+            'import_batch_id' => $p->import_batch_id,
+            'import_batch_name' => $p->importBatch?->nama_file,
+            'can_bulk_approve' => !$isMenungguDE
+                && !$isPembaruan
+                && (int) $p->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI
+                && ($p->validator_id === null || (int) $p->validator_id === (int) session('user.id')),
         ];
     })->values();
 
@@ -134,6 +140,126 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01" />
             </svg>
             <span class="font-semibold">{{ session('error') }}</span>
+        </div>
+    @endif
+
+    @if($activeStatus === 'perlu_ditinjau' && isset($pendingBatches) && $pendingBatches->isNotEmpty())
+        <!-- Panel Pengajuan Hasil Import Excel (Tampilan Berkelompok + ACC Semua) -->
+        <div class="bg-white rounded-2xl border border-emerald-200/80 shadow-sm p-4 sm:p-5 mb-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="flex items-start sm:items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-sm sm:text-base font-extrabold text-gray-900">
+                            Pengajuan Hasil Import Excel ({{ $pendingBatches->count() }} Batch &bull; {{ $totalPendingImportItems ?? 0 }} Q&amp;A)
+                        </h3>
+                        <p class="text-xs text-gray-500">
+                            Tinjau per kelompok batch atau per item di bawah, lalu setujui sekaligus dengan tombol <strong>ACC Semua</strong>.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    @if(!empty($selectedBatchId))
+                        <a href="{{ route('validator.index', ['status' => 'perlu_ditinjau']) }}"
+                           class="px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition whitespace-nowrap">
+                            Tampilkan Semua Antrean
+                        </a>
+                    @endif
+
+                    <form action="{{ route('validator.bulkApprove') }}" method="POST"
+                          onsubmit="return confirm('Setujui dan tayangkan seluruh {{ $totalPendingImportItems ?? 0 }} pertanyaan hasil import Excel di unit ini?');">
+                        @csrf
+                        <input type="hidden" name="mode" value="all_imports">
+                        <button type="submit"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer whitespace-nowrap">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                            <span>ACC Semua ({{ $totalPendingImportItems ?? 0 }})</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="space-y-2.5">
+                @foreach($pendingBatches as $batch)
+                    @php
+                        $isBatchActive = (int)($selectedBatchId ?? 0) === (int)$batch->id;
+                    @endphp
+                    <div class="rounded-xl border {{ $isBatchActive ? 'border-[#741228] bg-rose-50/30' : 'border-gray-100 bg-gray-50/70' }} p-3.5 space-y-3">
+                        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+                            <div class="space-y-0.5">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-xs font-extrabold text-gray-900">📥 {{ $batch->nama_file }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                        {{ $batch->pending_count }} menunggu ACC
+                                    </span>
+                                    @if($isBatchActive)
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#741228] text-white">
+                                            Filter Aktif
+                                        </span>
+                                    @endif
+                                </div>
+                                <p class="text-[11px] text-gray-500">
+                                    Diunggah oleh <strong>{{ $batch->user->name ?? 'Data Entry' }}</strong>
+                                    @if($batch->created_at)
+                                        &bull; {{ $batch->created_at->isoFormat('D MMM Y, HH:mm') }}
+                                    @endif
+                                </p>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" onclick="toggleBatchPreview({{ $batch->id }})"
+                                        class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 text-[11px] font-bold text-gray-700 transition cursor-pointer">
+                                    Lihat Kelompok
+                                </button>
+                                <a href="{{ route('validator.index', ['status' => 'perlu_ditinjau', 'batch_id' => $batch->id]) }}"
+                                   class="px-3 py-1.5 rounded-lg border {{ $isBatchActive ? 'border-[#741228] bg-[#741228] text-white' : 'border-gray-200 bg-white text-[#741228] hover:bg-rose-50' }} text-[11px] font-bold transition">
+                                    {{ $isBatchActive ? 'Sedang Difilter' : 'Filter di Antrean' }}
+                                </a>
+                                <form action="{{ route('validator.bulkApprove') }}" method="POST"
+                                      onsubmit="return confirm('ACC Semua {{ $batch->pending_count }} pertanyaan dari batch {{ addslashes($batch->nama_file) }}?');">
+                                    @csrf
+                                    <input type="hidden" name="mode" value="batch">
+                                    <input type="hidden" name="batch_id" value="{{ $batch->id }}">
+                                    <button type="submit"
+                                            class="px-3 py-1.5 rounded-lg bg-[#741228] hover:bg-[#5e0d1f] text-white text-[11px] font-bold transition shadow-2xs cursor-pointer">
+                                        ACC Semua Batch ({{ $batch->pending_count }})
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- Rincian Kelompok Batch (Expandable) -->
+                        <div id="batch-preview-{{ $batch->id }}" class="hidden bg-white rounded-xl border border-gray-100 divide-y divide-gray-100 max-h-56 overflow-y-auto">
+                            @foreach($batch->pertanyaans as $bp)
+                                <div class="px-3 py-2 flex items-center justify-between gap-3 text-xs hover:bg-gray-50">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="font-bold text-gray-800 truncate">{{ $bp->judul_pertanyaan }}</p>
+                                        <p class="text-[11px] text-gray-400 truncate">{{ $bp->kategori->nama_kategori ?? 'Umum' }} &bull; {{ \Illuminate\Support\Str::limit($bp->isi_jawaban, 80) }}</p>
+                                        @if($bp->tags->isNotEmpty())
+                                            <div class="mt-1 flex flex-wrap gap-1">
+                                                @foreach($bp->tags as $bt)
+                                                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 font-semibold">#{{ $bt->nama_tag }}</span>
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    </div>
+                                    <a href="{{ route('validator.index', ['status' => 'perlu_ditinjau', 'batch_id' => $batch->id, 'selected' => $bp->id]) }}"
+                                       class="shrink-0 text-[11px] font-bold text-[#741228] hover:underline">
+                                        Periksa &rarr;
+                                    </a>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endforeach
+            </div>
         </div>
     @endif
 
@@ -175,6 +301,29 @@
                         </svg>
                     </span>
                 </div>
+
+                @if($activeStatus === 'perlu_ditinjau' && $pertanyaanItems->contains(fn($i) => $i['can_bulk_approve']))
+                    <!-- Bar Aksi Centang & ACC Massal -->
+                    <form id="bulkApproveSelectedForm" action="{{ route('validator.bulkApprove') }}" method="POST"
+                          onsubmit="return submitBulkSelected(event);"
+                          class="flex items-center justify-between gap-2 bg-gray-50 border border-gray-200/80 rounded-xl px-3 py-2 text-xs">
+                        @csrf
+                        <input type="hidden" name="mode" value="selected">
+                        <div id="bulkSelectedInputs"></div>
+
+                        <label class="inline-flex items-center gap-2 font-bold text-gray-700 cursor-pointer select-none">
+                            <input type="checkbox" id="bulkSelectAll" onchange="toggleBulkSelectAll(this.checked)"
+                                   class="rounded border-gray-300 text-[#741228] focus:ring-[#741228]">
+                            <span>Pilih Semua</span>
+                            <span id="bulkSelectedCount" class="text-[11px] font-semibold text-gray-400">(0)</span>
+                        </label>
+
+                        <button type="submit" id="btnBulkSelected" disabled
+                                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white text-[11px] font-bold transition cursor-pointer">
+                            ACC Terpilih
+                        </button>
+                    </form>
+                @endif
             </div>
 
             <!-- List Card Container -->
@@ -189,9 +338,15 @@
                      data-user="{{ strtolower($item['user']) }}"
                      class="pertanyaan-card cursor-pointer p-4 rounded-xl transition-all duration-200 border {{ $firstItem && $firstItem['id'] == $item['id'] ? 'bg-[#FFF5F6] border-l-4 border-l-[#741228] border-t-rose-100 border-r-rose-100 border-b-rose-100 shadow-2xs' : 'bg-white hover:bg-gray-50/80 border-gray-100' }}">
                     
-                    <!-- Top Meta: Status pill & Time -->
-                    <div class="flex items-center justify-between mb-1.5">
+                    <!-- Top Meta: Checkbox + Status pill & Time -->
+                    <div class="flex items-center justify-between mb-1.5 gap-2">
                         <div class="flex items-center gap-1.5 flex-wrap">
+                            @if($activeStatus === 'perlu_ditinjau' && $item['can_bulk_approve'])
+                                <input type="checkbox" value="{{ $item['id'] }}"
+                                       onclick="event.stopPropagation(); updateBulkSelection();"
+                                       class="bulk-item-checkbox rounded border-gray-300 text-[#741228] focus:ring-[#741228] cursor-pointer mr-0.5"
+                                       title="Pilih untuk ACC sekaligus">
+                            @endif
                             @php
                                 $pillColor = $item['is_pembaruan']
                                     ? 'text-purple-700 bg-purple-50'
@@ -212,6 +367,11 @@
                                 <span class="w-1.5 h-1.5 rounded-full {{ $dotColor }}"></span>
                                 {{ $item['status_label'] }}
                             </span>
+                            @if($item['import_batch_name'])
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Dari file: {{ $item['import_batch_name'] }}">
+                                    📥 {{ \Illuminate\Support\Str::limit($item['import_batch_name'], 20) }}
+                                </span>
+                            @endif
                             @if($item['is_pembaruan'])
                                 <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
@@ -259,6 +419,9 @@
 
                                 @csrf
                                 <input type="hidden" name="page" value="{{ $pertanyaans->currentPage() }}">
+                                @if(!empty($selectedBatchId))
+                                    <input type="hidden" name="batch_id" value="{{ $selectedBatchId }}">
+                                @endif
                                 <button type="submit"
                                         class="text-xs font-bold text-white bg-[#741228] px-3 py-1.5 rounded-lg hover:bg-[#5e0d1f] cursor-pointer">
                                     Ambil untuk Direview
@@ -469,11 +632,18 @@
                         <div id="detailJawaban" class="text-sm leading-relaxed text-gray-800 {{ $showSideBySide ? 'bg-white border-purple-200/80 p-3.5 flex-1' : 'bg-gray-50/50 border-gray-100 p-4' }} rounded-xl border whitespace-pre-line">
                             {{ ($firstItem['is_pembaruan'] ?? false) ? ($firstItem['draft_jawaban'] ?? '') : $firstItem['jawaban'] }}
                         </div>
-                        <div id="detailDraftTags" class="mt-2.5 flex flex-wrap items-center gap-1 {{ ($firstItem['is_pembaruan'] ?? false) && is_array($firstItem['draft_tags'] ?? null) && count($firstItem['draft_tags']) > 0 ? '' : 'hidden' }}">
-                            <span class="text-[10px] font-bold text-purple-700">Tag Usulan:</span>
-                            @foreach(($firstItem['draft_tags'] ?? []) as $dt)
-                                <span class="text-[10px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 font-semibold">#{{ $dt }}</span>
-                            @endforeach
+                        <div id="detailDraftTags" class="mt-2.5 flex flex-wrap items-center gap-1 {{ (($firstItem['is_pembaruan'] ?? false) && is_array($firstItem['draft_tags'] ?? null) && count($firstItem['draft_tags']) > 0) || (!($firstItem['is_pembaruan'] ?? false) && count($firstItem['existing_tags'] ?? []) > 0) ? '' : 'hidden' }}">
+                            @if($firstItem['is_pembaruan'] ?? false)
+                                <span class="text-[10px] font-bold text-purple-700">Tag Usulan:</span>
+                                @foreach(($firstItem['draft_tags'] ?? []) as $dt)
+                                    <span class="text-[10px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 font-semibold">#{{ $dt }}</span>
+                                @endforeach
+                            @else
+                                <span class="text-[10px] font-bold text-gray-500">Kata Kunci:</span>
+                                @foreach(($firstItem['existing_tags'] ?? []) as $et)
+                                    <span class="text-[10px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-semibold">#{{ $et }}</span>
+                                @endforeach
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -658,6 +828,28 @@
             }
         }
 
+        const renderTagChips = (container, tags, { labelText = '', labelClass = '', chipClass = '' }) => {
+            if (!container) return;
+            container.innerHTML = '';
+            if (!Array.isArray(tags) || tags.length === 0) {
+                container.classList.add('hidden');
+                return;
+            }
+            container.classList.remove('hidden');
+            if (labelText) {
+                const lbl = document.createElement('span');
+                lbl.className = labelClass;
+                lbl.textContent = labelText;
+                container.appendChild(lbl);
+            }
+            tags.forEach(t => {
+                const s = document.createElement('span');
+                s.className = chipClass;
+                s.textContent = '#' + t;
+                container.appendChild(s);
+            });
+        };
+
         if (item.is_pembaruan) {
             if (pembaruanBanner) pembaruanBanner.classList.remove('hidden');
             if (pembaruanCatatan) pembaruanCatatan.textContent = item.catatan_pembaruan || '-';
@@ -672,39 +864,14 @@
             if (jawabanBaruWrap) jawabanBaruWrap.className = 'flex flex-col p-4 rounded-2xl border-2 bg-purple-50/50 border-purple-200';
             if (elJawabanLama) elJawabanLama.textContent = item.jawaban;
 
-            if (elExistingTags) {
-                elExistingTags.innerHTML = '';
-                if (Array.isArray(item.existing_tags) && item.existing_tags.length > 0) {
-                    elExistingTags.classList.remove('hidden');
-                    item.existing_tags.forEach(t => {
-                        const s = document.createElement('span');
-                        s.className = 'text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-semibold';
-                        s.textContent = '#' + t;
-                        elExistingTags.appendChild(s);
-                    });
-                } else {
-                    elExistingTags.classList.add('hidden');
-                }
-            }
-
-            if (elDraftTags) {
-                elDraftTags.innerHTML = '';
-                if (Array.isArray(item.draft_tags) && item.draft_tags.length > 0) {
-                    elDraftTags.classList.remove('hidden');
-                    const lbl = document.createElement('span');
-                    lbl.className = 'text-[10px] font-bold text-purple-700';
-                    lbl.textContent = 'Tag Usulan:';
-                    elDraftTags.appendChild(lbl);
-                    item.draft_tags.forEach(t => {
-                        const s = document.createElement('span');
-                        s.className = 'text-[10px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 font-semibold';
-                        s.textContent = '#' + t;
-                        elDraftTags.appendChild(s);
-                    });
-                } else {
-                    elDraftTags.classList.add('hidden');
-                }
-            }
+            renderTagChips(elExistingTags, item.existing_tags, {
+                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-semibold',
+            });
+            renderTagChips(elDraftTags, item.draft_tags, {
+                labelText: 'Tag Usulan:',
+                labelClass: 'text-[10px] font-bold text-purple-700',
+                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 font-semibold',
+            });
 
             const titleLama = revisiBox?.querySelector('h4');
             if (titleLama) {
@@ -740,7 +907,11 @@
             if (jawabanBaruWrap) jawabanBaruWrap.className = 'flex flex-col p-4 rounded-2xl border bg-emerald-50/30 border-emerald-200/80';
             if (elJawabanLama) elJawabanLama.textContent = item.jawaban_lama;
             if (elExistingTags) elExistingTags.classList.add('hidden');
-            if (elDraftTags) elDraftTags.classList.add('hidden');
+            renderTagChips(elDraftTags, item.existing_tags, {
+                labelText: 'Kata Kunci:',
+                labelClass: 'text-[10px] font-bold text-gray-500',
+                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-semibold',
+            });
 
             const titleLama = revisiBox?.querySelector('h4');
             if (titleLama) {
@@ -771,7 +942,11 @@
             if (revisiBox) revisiBox.classList.add('hidden');
             if (jawabanBaruWrap) jawabanBaruWrap.className = '';
             if (elExistingTags) elExistingTags.classList.add('hidden');
-            if (elDraftTags) elDraftTags.classList.add('hidden');
+            renderTagChips(elDraftTags, item.existing_tags, {
+                labelText: 'Kata Kunci:',
+                labelClass: 'text-[10px] font-bold text-gray-500',
+                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-semibold',
+            });
             if (elJudulJawaban) elJudulJawaban.className = "text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5";
             if (elJudulJawabanText) {
                 elJudulJawabanText.textContent = item.is_perlu_pembaruan
@@ -956,6 +1131,72 @@
         }
 
         
+    }
+
+    function toggleBatchPreview(batchId) {
+        const el = document.getElementById('batch-preview-' + batchId);
+        if (el) {
+            el.classList.toggle('hidden');
+        }
+    }
+
+    function updateBulkSelection() {
+        const boxes = Array.from(document.querySelectorAll('.bulk-item-checkbox'));
+        const checkedBoxes = boxes.filter(cb => cb.checked);
+        const countEl = document.getElementById('bulkSelectedCount');
+        const btn = document.getElementById('btnBulkSelected');
+        const master = document.getElementById('bulkSelectAll');
+
+        if (countEl) {
+            countEl.textContent = `(${checkedBoxes.length})`;
+        }
+        if (btn) {
+            btn.disabled = checkedBoxes.length === 0;
+        }
+        if (master) {
+            const visibleBoxes = boxes.filter(cb => {
+                const card = cb.closest('.pertanyaan-card');
+                return !card || card.style.display !== 'none';
+            });
+            master.checked = visibleBoxes.length > 0 && visibleBoxes.every(cb => cb.checked);
+        }
+    }
+
+    function toggleBulkSelectAll(checked) {
+        document.querySelectorAll('.bulk-item-checkbox').forEach(cb => {
+            const card = cb.closest('.pertanyaan-card');
+            if (!card || card.style.display !== 'none') {
+                cb.checked = checked;
+            }
+        });
+        updateBulkSelection();
+    }
+
+    function submitBulkSelected(event) {
+        const checkedBoxes = Array.from(document.querySelectorAll('.bulk-item-checkbox')).filter(cb => cb.checked);
+        if (checkedBoxes.length === 0) {
+            event.preventDefault();
+            alert('Pilih minimal satu pertanyaan untuk disetujui.');
+            return false;
+        }
+
+        if (!confirm(`Setujui dan tayangkan ${checkedBoxes.length} pertanyaan yang dipilih sekarang?`)) {
+            event.preventDefault();
+            return false;
+        }
+
+        const container = document.getElementById('bulkSelectedInputs');
+        if (container) {
+            container.innerHTML = '';
+            checkedBoxes.forEach(cb => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'pertanyaan_ids[]';
+                input.value = cb.value;
+                container.appendChild(input);
+            });
+        }
+        return true;
     }
 
     if (activeId !== null) {

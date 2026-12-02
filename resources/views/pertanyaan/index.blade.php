@@ -20,7 +20,23 @@
             </div>
         </div>
 
-        <div class="shrink-0">
+        <div class="shrink-0 flex flex-wrap items-center gap-2.5">
+            <a href="{{ route('pertanyaan.import.template') }}"
+               class="inline-flex items-center gap-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl font-bold text-xs sm:text-sm shadow-2xs hover:shadow-sm transition-all duration-200 whitespace-nowrap">
+                <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Download Template Excel (.xlsx)</span>
+            </a>
+
+            <a href="{{ route('pertanyaan.import.form') }}"
+               class="inline-flex items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl font-bold text-xs sm:text-sm shadow-2xs hover:shadow-sm transition-all duration-200 whitespace-nowrap">
+                <svg class="w-4 h-4 text-emerald-700 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                <span>Import Excel</span>
+            </a>
+
             <a href="{{ route('pertanyaan.create') }}" 
                class="inline-flex items-center gap-2 bg-[#741228] hover:bg-[#5e0d1f] text-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl font-bold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all duration-200 whitespace-nowrap">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">

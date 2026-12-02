@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\PertanyaanController;
+use App\Http\Controllers\ImportPertanyaanController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\ValidatorController;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +24,12 @@ Route::prefix('staff')->middleware(CheckRole::class . ':data_entry')->group(func
 
     // Cek kemiripan pertanyaan (Fuzzy Matching Levenshtein Distance)
     Route::post('/pertanyaan/cek-kemiripan', [PertanyaanController::class, 'cekKemiripan'])->name('pertanyaan.cekKemiripan');
+
+    // Import Massal Excel (.xlsx) oleh Data Entry
+    Route::get('/pertanyaan/import', [ImportPertanyaanController::class, 'index'])->name('pertanyaan.import.form');
+    Route::get('/pertanyaan/import/template', [ImportPertanyaanController::class, 'downloadTemplate'])->name('pertanyaan.import.template');
+    Route::post('/pertanyaan/import/preview', [ImportPertanyaanController::class, 'preview'])->name('pertanyaan.import.preview');
+    Route::post('/pertanyaan/import/confirm', [ImportPertanyaanController::class, 'confirm'])->name('pertanyaan.import.confirm');
 
     // CRUD Pertanyaan (khusus Data Entry)
     Route::resource('pertanyaan', PertanyaanController::class)->except(['index', 'show']);
@@ -86,6 +93,7 @@ Route::resource('kategori', KategoriController::class);
 Route::prefix('validator')->middleware(CheckRole::class . ':validator')->group(function () {
     Route::get('/', [ValidatorController::class, 'index'])->name('validator.index');
     Route::get('/konten-tervalidasi', [ValidatorController::class, 'tervalidasi'])->name('validator.tervalidasi');
+    Route::post('/bulk-approve', [ValidatorController::class, 'bulkApprove'])->name('validator.bulkApprove');
     Route::get('/pertanyaan/{id}', [ValidatorController::class, 'show'])->name('validator.show');
     Route::put('/pertanyaan/{id}/status', [ValidatorController::class, 'updateStatus'])->name('validator.updateStatus');
     Route::post('/{id}/ambil-review', [ValidatorController::class, 'ambilReview'])->name('validator.ambilReview');

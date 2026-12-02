@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ImportBatch;
 use App\Models\Kategori;
 use App\Models\Pertanyaan;
 use App\Models\RiwayatJawaban;
@@ -24,6 +25,9 @@ class ValidatorController extends Controller
 
         $userUnit = session('user.unit', 'umum');
         $namaUserUnit = \App\Helpers\FakultasHelper::getNamaByKode($userUnit, true);
+        $selectedBatchId = $status === 'perlu_ditinjau' && $request->filled('batch_id')
+            ? (int) $request->input('batch_id')
+            : null;
 
         $perluDitinjauScope = function ($q) {
             $q->where('status', Pertanyaan::MENUNGGU_VALIDASI)
@@ -56,6 +60,7 @@ class ValidatorController extends Controller
         $query = Pertanyaan::with([
             'kategori',
             'user',
+            'importBatch.user',
             'tags',
             'validator',
             'disetujuiOleh',
@@ -73,6 +78,10 @@ class ValidatorController extends Controller
             $query->where($menungguDataEntryScope);
         } else {
             $query->where($perluDitinjauScope);
+            if ($selectedBatchId) {
+                $query->where('import_batch_id', $selectedBatchId)
+                      ->where('status', Pertanyaan::MENUNGGU_VALIDASI);
+            }
         }
 
         if ($request->filled('q')) {
@@ -90,7 +99,37 @@ class ValidatorController extends Controller
             });
         }
 
-        $pertanyaans = $query->paginate(10)->withQueryString();
+        $perPage = $selectedBatchId ? 50 : 10;
+        $pertanyaans = $query->paginate($perPage)->withQueryString();
+
+        $pendingBatches = collect();
+        $totalPendingImportItems = 0;
+        if ($status === 'perlu_ditinjau') {
+            $pendingBatches = ImportBatch::with([
+                'user',
+                'pertanyaans' => function ($q) use ($userUnit) {
+                    $q->with(['kategori', 'validator', 'tags'])
+                      ->where('fakultas', $userUnit)
+                      ->where('status', Pertanyaan::MENUNGGU_VALIDASI)
+                      ->orderBy('id');
+                },
+            ])
+                ->where('unit', $userUnit)
+                ->whereHas('pertanyaans', function ($q) use ($userUnit) {
+                    $q->where('fakultas', $userUnit)
+                      ->where('status', Pertanyaan::MENUNGGU_VALIDASI);
+                })
+                ->withCount([
+                    'pertanyaans as pending_count' => function ($q) use ($userUnit) {
+                        $q->where('fakultas', $userUnit)
+                          ->where('status', Pertanyaan::MENUNGGU_VALIDASI);
+                    },
+                ])
+                ->latest()
+                ->get();
+
+            $totalPendingImportItems = (int) $pendingBatches->sum('pending_count');
+        }
 
         return view('validator.index', compact(
             'pertanyaans',
@@ -99,7 +138,10 @@ class ValidatorController extends Controller
             'namaUserUnit',
             'totalPerluDitinjau',
             'totalMenungguDataEntry',
-            'totalKontenTervalidasi'
+            'totalKontenTervalidasi',
+            'pendingBatches',
+            'selectedBatchId',
+            'totalPendingImportItems'
         ));
     }
 
@@ -439,12 +481,113 @@ class ValidatorController extends Controller
             );
         }
 
+        $redirectParams = [
+            'status' => 'perlu_ditinjau',
+            'page' => max(1, (int) $request->input('page', 1)),
+            'selected' => $id,
+        ];
+        if ($request->filled('batch_id')) {
+            $redirectParams['batch_id'] = (int) $request->input('batch_id');
+        }
+
         return redirect()
-            ->route('validator.index', [
-                'status' => 'perlu_ditinjau',
-                'page' => max(1, (int) $request->input('page', 1)),
-                'selected' => $id,
-            ])
+            ->route('validator.index', $redirectParams)
             ->with('sukses', 'FAQ berhasil diambil. Silakan lakukan review.');
+    }
+
+    /**
+     * Persetujuan massal ("ACC Semua" / beberapa item terpilih) oleh Validator unit terkait.
+     */
+    public function bulkApprove(Request $request, PembaruanKebijakanService $service)
+    {
+        if (session('user.role') !== 'validator') {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'mode' => 'required|in:batch,all_imports,selected',
+            'batch_id' => 'nullable|integer',
+            'pertanyaan_ids' => 'nullable|array',
+            'pertanyaan_ids.*' => 'integer',
+        ]);
+
+        $userUnit = session('user.unit', 'umum');
+        $validatorId = (int) session('user.id');
+
+        if ($validated['mode'] === 'batch') {
+            if (empty($validated['batch_id'])) {
+                return back()->with('error', 'Batch import tidak ditemukan.');
+            }
+            ImportBatch::where('unit', $userUnit)->findOrFail((int) $validated['batch_id']);
+        } elseif ($validated['mode'] === 'selected' && empty($validated['pertanyaan_ids'])) {
+            return back()->with('error', 'Pilih minimal satu pertanyaan untuk disetujui.');
+        }
+
+        $result = DB::transaction(function () use ($validated, $userUnit, $validatorId, $service) {
+            $query = Pertanyaan::where('fakultas', $userUnit)
+                ->where('status', Pertanyaan::MENUNGGU_VALIDASI)
+                ->whereNull('status_pembaruan');
+
+            if ($validated['mode'] === 'batch') {
+                $query->where('import_batch_id', (int) $validated['batch_id']);
+            } elseif ($validated['mode'] === 'all_imports') {
+                $query->whereNotNull('import_batch_id');
+            } else {
+                $query->whereIn('id', array_map('intval', $validated['pertanyaan_ids'] ?? []));
+            }
+
+            $candidates = $query->lockForUpdate()->get();
+
+            $eligibleIds = [];
+            $skippedCount = 0;
+
+            foreach ($candidates as $item) {
+                if ($item->validator_id !== null && (int) $item->validator_id !== $validatorId) {
+                    $skippedCount++;
+                    continue;
+                }
+                $eligibleIds[] = $item->id;
+            }
+
+            if (!empty($eligibleIds)) {
+                Pertanyaan::whereIn('id', $eligibleIds)->update([
+                    'status' => Pertanyaan::DISETUJUI,
+                    'disetujui_oleh' => $validatorId,
+                    'disetujui_pada' => now(),
+                    'validator_id' => null,
+                    'review_diambil_pada' => null,
+                    'catatan_validator' => null,
+                    'updated_at' => now(),
+                ]);
+
+                \App\Models\PertanyaanLanjutan::whereIn('faq_baru_id', $eligibleIds)
+                    ->where('status', 1)
+                    ->update(['status' => 2]);
+
+                foreach ($eligibleIds as $approvedId) {
+                    $service->selesaikanNotifikasiPembaruan($approvedId, ['import_excel']);
+                }
+            }
+
+            return [
+                'approved' => count($eligibleIds),
+                'skipped' => $skippedCount,
+            ];
+        });
+
+        if ($result['approved'] === 0) {
+            return redirect()
+                ->route('validator.index', ['status' => 'perlu_ditinjau'])
+                ->with('error', 'Tidak ada pertanyaan yang dapat disetujui secara massal (kemungkinan sudah diproses atau sedang direview Validator lain).');
+        }
+
+        $msg = "{$result['approved']} pertanyaan berhasil disetujui sekaligus dan langsung tayang di halaman mahasiswa!";
+        if ($result['skipped'] > 0) {
+            $msg .= " ({$result['skipped']} item dilewati karena sedang direview oleh Validator lain.)";
+        }
+
+        return redirect()
+            ->route('validator.index', ['status' => 'perlu_ditinjau'])
+            ->with('sukses', $msg);
     }
 }

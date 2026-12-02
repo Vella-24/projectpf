@@ -28,6 +28,7 @@ class Pertanyaan extends Model
         'kategori_id',
         'fakultas',
         'user_id',
+        'import_batch_id',
         'judul_pertanyaan',
         'isi_jawaban',
         'status',
@@ -150,6 +151,11 @@ class Pertanyaan extends Model
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function importBatch()
+    {
+        return $this->belongsTo(ImportBatch::class, 'import_batch_id');
     }
 
     // Relasi tag

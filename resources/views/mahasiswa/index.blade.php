@@ -137,7 +137,7 @@
         </div>
     </header>
 
-    <main class="flex-grow">
+    <main class="flex-grow flex flex-col">
         <!-- Hero Section (Lebih Ringkas & Pas di Layar) -->
         <section class="hero-pattern relative text-white pt-6 pb-14 sm:pt-8 sm:pb-16 px-4 sm:px-6 lg:px-8">
             <!-- Concentric Circular Lines Decorative Background -->
@@ -263,7 +263,7 @@
         </section>
 
         <!-- Topic Categories Bar (Overlapping Card - Lebih Ringkas & Pas di Viewport) -->
-        <section id="topik" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 sm:-mt-9 relative z-10 {{ !(request()->filled('q') || request()->filled('kategori_id')) ? 'mb-4 sm:mb-6' : '' }}">
+        <section id="topik" class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 -mt-8 sm:-mt-9 relative z-10 {{ !(request()->filled('q') || request()->filled('kategori_id')) ? 'mb-4 sm:mb-6' : '' }}">
             <div class="bg-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 md:p-5 shadow-lg shadow-gray-200/50 border border-gray-150">
                 @php
                     // Sort by most questions first
@@ -319,7 +319,7 @@
 
         @if(request()->filled('q') || request()->filled('kategori_id') || (request()->filled('fakultas') && request('fakultas') !== 'semua'))
         <!-- Main Content Area: Questions & Sidebar (Muncul saat mahasiswa mencari, memilih topik, atau filter fakultas) -->
-        <section id="hasil-pencarian" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-20 scroll-mt-32">
+        <section id="hasil-pencarian" class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-14 pb-6 scroll-mt-32">
             <!-- Section Header -->
             <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-gray-200/70 mb-6">
                 <div>
@@ -517,19 +517,35 @@
                     Ajukan pertanyaan baru
                 </a>
             </div>
-            <div class="mt-4 rounded-2xl border border-rose-100 bg-white px-5 py-5">
-                <h3 class="font-bold text-gray-900">Bagikan ulasanmu tentang ASK UBAYA</h3>
-                <p class="mt-1 text-sm text-gray-500">Sudah mencoba ASK UBAYA? Ceritakan pengalaman dan masukanmu agar kami bisa terus berkembang.</p>
+        </section>
+        @endif
+
+        <!-- Strip Ulasan Pengguna (Ringkas, menempel rapi di atas Footer) -->
+        <section aria-label="Ulasan Pengguna" class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 mt-auto pt-2 pb-4">
+            <div class="rounded-2xl border border-rose-100/90 bg-white/95 px-4 py-3 sm:px-5 sm:py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-rose-50 text-[#7C1224] flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold text-gray-900 leading-snug">Bagikan ulasanmu tentang ASK UBAYA</h3>
+                        <p class="text-xs text-gray-500 mt-0.5 leading-relaxed">Sudah mencoba ASK UBAYA? Ceritakan pengalaman dan masukanmu agar kami bisa terus berkembang.</p>
+                    </div>
+                </div>
                 <a
                     href="https://forms.gle/1JfnqdPt8hn4cNaj8"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="mt-3 inline-block break-all text-sm font-medium text-[#7C1224] underline hover:text-[#5C0A19]">
-                    https://forms.gle/1JfnqdPt8hn4cNaj8
+                    class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-2 text-xs font-bold text-[#7C1224] hover:bg-[#7C1224] hover:text-white hover:border-[#7C1224] transition">
+                    <span>Beri Ulasan</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                    </svg>
                 </a>
             </div>
         </section>
-        @endif
     </main>
 
     <!-- Footer (Lebih Ringkas & Pas di Layar) -->
