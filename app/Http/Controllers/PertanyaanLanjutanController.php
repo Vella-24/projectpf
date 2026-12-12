@@ -8,6 +8,7 @@ use App\Models\Tag;
 use App\Models\RiwayatJawaban;
 use App\Models\User;
 use App\Models\Notifikasi;
+use App\Services\KmsTelemetryService;
 use App\Services\PembaruanKebijakanService;
 use App\Services\PertanyaanSimilarityService;
 use Illuminate\Http\Request;
@@ -18,15 +19,18 @@ use Illuminate\Support\Str;
 class PertanyaanLanjutanController extends Controller
 {
     // Menampilkan halaman pertanyaan lanjutan
-    public function create($id, Request $request)
+    public function create($id, Request $request, KmsTelemetryService $telemetry)
     {
         $pertanyaan = Pertanyaan::with(['kategori', 'user'])->where('status', Pertanyaan::DISETUJUI)
             ->findOrFail($id);
 
         $nrp = trim((string) $request->get('nrp', ''));
         $fakultasMahasiswa = \App\Helpers\FakultasHelper::getKodeFromNrp($nrp);
-        $namaFakultasMahasiswa = $fakultasMahasiswa ? \App\Helpers\FakultasHelper::getNamaByKode($fakultasMahasiswa) : null;
         $isUmum = empty($pertanyaan->fakultas) || $pertanyaan->fakultas === 'umum';
+        if ($isUmum || $fakultasMahasiswa !== null) {
+            $telemetry->catatFeedback($request, $pertanyaan, false, $nrp);
+        }
+        $namaFakultasMahasiswa = $fakultasMahasiswa ? \App\Helpers\FakultasHelper::getNamaByKode($fakultasMahasiswa) : null;
         $isMatch = $isUmum || ($fakultasMahasiswa === $pertanyaan->fakultas);
 
         return view(
@@ -83,12 +87,16 @@ class PertanyaanLanjutanController extends Controller
         $targetUnit = $isUmum ? 'umum' : $faq->fakultas;
         $namaTargetUnit = \App\Helpers\FakultasHelper::getNamaByKode($targetUnit, true);
 
-        DB::transaction(function () use ($faq, $validated, $targetUnit, $namaTargetUnit) {
+        DB::transaction(function () use ($request, $faq, $validated, $targetUnit, $namaTargetUnit) {
+            app(KmsTelemetryService::class)->catatFeedback($request, $faq, false, $validated['nrp']);
+
             $tiket = PertanyaanLanjutan::create([
                 'pertanyaan_id' => $faq->id,
+                'kategori_id' => $faq->kategori_id,
                 'nama_mahasiswa' => $validated['nama_mahasiswa'] ?? null,
                 'nrp' => $validated['nrp'],
                 'fakultas' => $targetUnit,
+                'kanal' => 'lanjutan_faq',
                 'email_mahasiswa' => $validated['email_mahasiswa'],
                 'isi_pertanyaan' => $validated['isi_pertanyaan'],
                 'status' => PertanyaanLanjutan::BARU,
@@ -146,15 +154,18 @@ class PertanyaanLanjutanController extends Controller
         }
 
         $targetUnit = $validated['tujuan_unit'] === 'umum' ? 'umum' : $kodeFakultas;
+        $kanal = $validated['tujuan_unit'] === 'umum' ? 'ajukan_umum' : 'ajukan_fakultas';
         $namaTargetUnit = \App\Helpers\FakultasHelper::getNamaByKode($targetUnit, true);
 
-        DB::transaction(function () use ($validated, $targetUnit, $namaTargetUnit) {
+        DB::transaction(function () use ($validated, $targetUnit, $kanal, $namaTargetUnit) {
             $tiket = PertanyaanLanjutan::create([
                 'pertanyaan_id' => null,
+                'kategori_id' => null,
                 'nama_mahasiswa' => $validated['nama_mahasiswa'] ?? null,
                 'nrp' => $validated['nrp'],
                 'email_mahasiswa' => $validated['email_mahasiswa'],
                 'fakultas' => $targetUnit,
+                'kanal' => $kanal,
                 'isi_pertanyaan' => $validated['isi_pertanyaan'],
                 'status' => PertanyaanLanjutan::BARU,
             ]);
@@ -618,7 +629,10 @@ class PertanyaanLanjutanController extends Controller
                 $idTags[] = $tag->id;
             }
             $faqBaru->tags()->sync(array_unique($idTags));
-            $tugas->update(['jenis_tindak_lanjut' => 'faq_baru']);
+            $tugas->update([
+                'jenis_tindak_lanjut' => 'faq_baru',
+                'kategori_id' => $tugas->kategori_id ?: $faqBaru->kategori_id,
+            ]);
 
             // Jika langsung disetujui / diterbitkan (oleh Super Admin)
             if ($statusBaru === Pertanyaan::DISETUJUI) {

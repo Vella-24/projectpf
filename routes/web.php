@@ -3,6 +3,7 @@
 use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\PertanyaanController;
 use App\Http\Controllers\ImportPertanyaanController;
+use App\Http\Controllers\DashboardLaporanController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\ValidatorController;
 use Illuminate\Support\Facades\Route;
@@ -89,10 +90,12 @@ Route::post('/notifikasi/baca-semua', [PertanyaanController::class, 'bacaSemuaNo
 // Resource Route untuk CRUD Kategori
 Route::resource('kategori', KategoriController::class);
 
-// Route validator akademik menangani Antrean Validasi & Konten Tervalidasi
+// Route validator akademik menangani Antrean Validasi, Konten Tervalidasi & Laporan
 Route::prefix('validator')->middleware(CheckRole::class . ':validator')->group(function () {
     Route::get('/', [ValidatorController::class, 'index'])->name('validator.index');
     Route::get('/konten-tervalidasi', [ValidatorController::class, 'tervalidasi'])->name('validator.tervalidasi');
+    Route::get('/laporan', [DashboardLaporanController::class, 'index'])->name('validator.laporan');
+    Route::get('/laporan/export', [DashboardLaporanController::class, 'export'])->name('validator.laporan.export');
     Route::post('/bulk-approve', [ValidatorController::class, 'bulkApprove'])->name('validator.bulkApprove');
     Route::get('/pertanyaan/{id}', [ValidatorController::class, 'show'])->name('validator.show');
     Route::put('/pertanyaan/{id}/status', [ValidatorController::class, 'updateStatus'])->name('validator.updateStatus');
@@ -101,6 +104,10 @@ Route::prefix('validator')->middleware(CheckRole::class . ':validator')->group(f
 
 // Super Admin Routes
 Route::prefix('superadmin')->middleware(CheckRole::class . ':super_admin')->group(function () {
+    // Dashboard Akademik & Laporan
+    Route::get('/laporan', [DashboardLaporanController::class, 'index'])->name('superadmin.laporan');
+    Route::get('/laporan/export', [DashboardLaporanController::class, 'export'])->name('superadmin.laporan.export');
+
     // Cek kemiripan pertanyaan (Fuzzy Matching Levenshtein Distance)
     Route::post('/pertanyaan/cek-kemiripan', [AdminController::class, 'cekKemiripan'])->name('superadmin.pertanyaan.cekKemiripan');
 
@@ -138,6 +145,9 @@ Route::get('/mahasiswa/search', [PertanyaanController::class, 'indexMahasiswa'])
 
 Route::get('/api/suggest-faq', [PertanyaanController::class, 'suggestFaq'])
     ->name('mahasiswa.suggest');
+
+Route::post('/api/faq-feedback', [PertanyaanController::class, 'simpanFeedback'])
+    ->name('mahasiswa.feedback');
 
 // Mahasiswa mengajukan pertanyaan baru jika jawaban belum ditemukan
 Route::get('/ajukan-pertanyaan', [PertanyaanLanjutanController::class, 'formAjukan'])

@@ -56,7 +56,7 @@ class PasswordSettingsTest extends TestCase
         $rolesAndRoutes = [
             'data_entry' => 'pertanyaan.index',
             'validator' => 'validator.index',
-            'super_admin' => 'superadmin.index',
+            'super_admin' => 'superadmin.laporan',
         ];
 
         foreach ($rolesAndRoutes as $role => $dashboardRoute) {
