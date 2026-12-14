@@ -16,11 +16,13 @@ class PertanyaanLanjutan extends Model
 
     protected $fillable = [
         'pertanyaan_id',
+        'kategori_id',
         'nama_mahasiswa',
         'email_mahasiswa',
         'nrp',
         'isi_pertanyaan',
         'fakultas',
+        'kanal',
         'data_entry_id',
         'status',
         'diambil_pada',
@@ -116,6 +118,42 @@ class PertanyaanLanjutan extends Model
     public function pertanyaan()
     {
         return $this->belongsTo(Pertanyaan::class, 'pertanyaan_id');
+    }
+
+    public function kategori()
+    {
+        return $this->belongsTo(Kategori::class, 'kategori_id');
+    }
+
+    /**
+     * Asal fakultas mahasiswa berdasarkan 2 digit awal NRP
+     */
+    public function getAsalFakultasKodeAttribute(): ?string
+    {
+        return \App\Helpers\FakultasHelper::getKodeFromNrp($this->nrp);
+    }
+
+    public function getAsalFakultasNamaAttribute(): string
+    {
+        $kode = $this->asal_fakultas_kode;
+        return $kode ? \App\Helpers\FakultasHelper::getNamaByKode($kode) : 'Tidak Diketahui';
+    }
+
+    /**
+     * Label kanal pengajuan yang dipilih mahasiswa
+     */
+    public function getKanalLabelAttribute(): string
+    {
+        return match ($this->kanal) {
+            'lanjutan_faq' => $this->fakultas === 'umum'
+                ? 'Lanjutan FAQ · Unit Penunjang (Umum)'
+                : 'Lanjutan FAQ · Fakultas/Prodi',
+            'ajukan_umum' => 'Ajukan Baru · Unit Penunjang (Umum)',
+            'ajukan_fakultas' => 'Ajukan Baru · Fakultas/Prodi',
+            default => $this->pertanyaan_id
+                ? ($this->fakultas === 'umum' ? 'Lanjutan FAQ · Unit Penunjang (Umum)' : 'Lanjutan FAQ · Fakultas/Prodi')
+                : ($this->fakultas === 'umum' ? 'Ajukan Baru · Unit Penunjang (Umum)' : 'Ajukan Baru · Fakultas/Prodi'),
+        };
     }
 
     public function dataEntry()

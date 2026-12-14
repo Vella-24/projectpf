@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>ASK UBAYA - Student Knowledge Base</title>
     <link rel="icon" type="image/png" href="{{ asset('images/logo.png') }}">
     <link rel="shortcut icon" href="{{ asset('favicon.ico') }}">
@@ -456,26 +457,44 @@
 
                             <!-- Feedback Bar remains visible when the answer accordion is collapsed -->
                             <div class="bg-gray-50/70 border-t border-gray-100 px-4 sm:px-5 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:pl-16 text-[11px] text-gray-500">
+                                    @php
+                                        $isFaqUmum = empty($item->fakultas) || $item->fakultas === 'umum';
+                                        $canGiveFeedback = $isFaqUmum || \App\Helpers\FakultasHelper::getKodeFromNrp($nrp) !== null;
+                                    @endphp
                                     <div class="flex items-center gap-2">
                                         <span>Diperbarui {{ $item->updated_at ? $item->updated_at->diffForHumans() : '2 hari lalu' }}</span>
                                     </div>
                                     <div class="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
                                         <span class="text-gray-500 font-medium">Apakah membantu?</span>
+                                        @unless($canGiveFeedback)
+                                            <span class="text-amber-700">Masukkan NRP valid untuk memberi feedback pada FAQ fakultas.</span>
+                                        @endunless
                                         <div class="flex items-center gap-1.5" id="feedback-group-{{ $item->id }}">
                                             <button 
                                                 type="button" 
+                                                @if($canGiveFeedback)
                                                 onclick="submitFeedback('{{ $item->id }}', 'yes')" 
-                                                class="feedback-btn-yes px-2.5 py-0.5 rounded-full border border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-white text-[11px] font-semibold inline-flex items-center gap-1 transition shadow-2xs"
+                                                @else
+                                                disabled title="Masukkan NRP valid untuk memberi feedback pada FAQ fakultas."
+                                                @endif
+                                                class="feedback-btn-yes px-2.5 py-0.5 rounded-full border border-gray-200 text-gray-700 {{ $canGiveFeedback ? 'hover:border-gray-300 hover:bg-white' : 'opacity-50 cursor-not-allowed' }} text-[11px] font-semibold inline-flex items-center gap-1 transition shadow-2xs"
                                             >
                                                 <svg class="w-3 h-3 text-gray-600" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                                                 </svg>
                                                 <span>Ya</span>
                                             </button>
-                                            <a href="{{ route('mahasiswa.pertanyaanLanjutan.create', array_merge(['id' => $item->id], $nrp ? ['nrp' => $nrp] : [])) }}"
-                                            class="feedback-btn-no px-2.5 py-0.5 rounded-full border border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-white text-[11px] font-semibold transition shadow-2xs">
+                                            <button
+                                                type="button"
+                                                @if($canGiveFeedback)
+                                                onclick="handleNotHelpful('{{ $item->id }}', this.dataset.followupUrl)"
+                                                @else
+                                                disabled title="Masukkan NRP valid untuk memberi feedback pada FAQ fakultas."
+                                                @endif
+                                                data-followup-url="{{ route('mahasiswa.pertanyaanLanjutan.create', array_merge(['id' => $item->id], $nrp ? ['nrp' => $nrp] : [])) }}"
+                                                class="feedback-btn-no px-2.5 py-0.5 rounded-full border border-gray-200 text-gray-700 {{ $canGiveFeedback ? 'hover:border-gray-300 hover:bg-white' : 'opacity-50 cursor-not-allowed' }} text-[11px] font-semibold transition shadow-2xs">
                                                 Tidak Membantu
-                                            </a>
+                                            </button>
                                         </div>
                                     </div>
                             </div>
@@ -745,6 +764,7 @@
             const url = new URL(window.location.href);
             url.searchParams.delete('nrp');
             url.searchParams.delete('tampilkan_semua');
+            url.searchParams.set('nrp_cleared', '1');
             window.location.href = url.toString();
         }
 
@@ -761,10 +781,48 @@
             // jika NRP benar-benar dimasukkan pada halaman awal (ada di parameter URL ?nrp=...)
         }
 
+        function handleNotHelpful(id, followUpUrl) {
+            if (window.confirm('Jawaban ini belum membantu. Apakah kamu ingin bertanya lebih lanjut?')) {
+                window.location.assign(followUpUrl);
+                return;
+            }
+
+            void submitFeedback(id, 'no');
+        }
+
         // Feedback Handler
-        function submitFeedback(id, type) {
+        async function submitFeedback(id, type) {
             const container = document.getElementById('feedback-group-' + id);
             if (!container) return;
+
+            const activeNrp = new URLSearchParams(window.location.search).get('nrp')
+                || localStorage.getItem('askubaya_nrp')
+                || '';
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+            try {
+                const response = await fetch('{{ route('mahasiswa.feedback') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({
+                        pertanyaan_id: Number(id),
+                        membantu: type === 'yes',
+                        nrp: /^\d{9}$/.test(activeNrp) ? activeNrp : null
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) {
+                    throw new Error('Feedback FAQ tidak berhasil disimpan.');
+                }
+            } catch (error) {
+                console.error('Gagal menyimpan feedback FAQ:', error);
+                window.alert('Masukan tidak berhasil disimpan. Silakan coba lagi.');
+                return;
+            }
 
             if (type === 'yes') {
                 container.innerHTML = `
@@ -818,6 +876,12 @@
 
        document.addEventListener('DOMContentLoaded', function() {
             loadNrp();
+
+            const currentUrl = new URL(window.location.href);
+            if (currentUrl.searchParams.has('nrp_cleared')) {
+                currentUrl.searchParams.delete('nrp_cleared');
+                window.history.replaceState({}, '', currentUrl.toString());
+            }
 
             // Auto-scroll ke FAQ yang dibuka dari auto-suggest
             const openId = new URLSearchParams(window.location.search).get('open');

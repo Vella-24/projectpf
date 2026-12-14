@@ -72,6 +72,7 @@ class BulkExcelImportDanAccSemuaTest extends TestCase
         (require base_path('database/migrations/2026_12_01_000000_add_disetujui_oleh_to_pertanyaans_table.php'))->up();
         (require base_path('database/migrations/2026_12_01_000001_align_pertanyaan_author_units.php'))->up();
         (require base_path('database/migrations/2026_12_02_000000_create_import_batches_table.php'))->up();
+        (require base_path('database/migrations/2026_12_09_000000_create_kms_analytics_tables.php'))->up();
 
         $this->kategori = Kategori::create([
             'nama_kategori' => 'Layanan Akademik & KRS',

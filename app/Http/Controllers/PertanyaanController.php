@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\FakultasHelper;
 use App\Models\Kategori;
 use App\Models\Pertanyaan;
 use App\Models\Tag;
 use App\Models\RiwayatJawaban;
 use App\Models\Notifikasi;
+use App\Services\KmsTelemetryService;
 use App\Services\PembaruanKebijakanService;
 use App\Services\PertanyaanSimilarityService;
 use Illuminate\Http\Request;
@@ -829,6 +831,32 @@ class PertanyaanController extends Controller
             $pertanyaans = Pertanyaan::whereRaw('1 = 0')->paginate(10);
         }
 
+        $openedFaq = $request->filled('open')
+            ? Pertanyaan::where('status', Pertanyaan::DISETUJUI)->find($request->integer('open'))
+            : null;
+
+        $kanal = match (true) {
+            $openedFaq !== null => 'detail_faq',
+            $request->filled('q') => 'pencarian',
+            $request->filled('kategori_id') => 'kategori',
+            $nrp !== '' => 'personalisasi_nrp',
+            default => 'beranda',
+        };
+
+        $unitTujuan = $openedFaq?->fakultas
+            ?: (($filterFakultas && $filterFakultas !== 'semua') ? $filterFakultas : $fakultasMahasiswa);
+
+        if (!$request->boolean('nrp_cleared')) {
+            app(KmsTelemetryService::class)->catatKunjungan($request, [
+                'nrp' => $nrp ?: null,
+                'unit_tujuan' => $unitTujuan,
+                'kategori_id' => $openedFaq?->kategori_id ?: ($request->filled('kategori_id') ? $request->integer('kategori_id') : null),
+                'pertanyaan_id' => $openedFaq?->id,
+                'kata_kunci' => $request->filled('q') ? (string) $request->get('q') : null,
+                'kanal' => $kanal,
+            ]);
+        }
+
         return view('mahasiswa.index', compact(
             'pertanyaans',
             'kategoris',
@@ -1046,6 +1074,8 @@ class PertanyaanController extends Controller
             return response()->json(['matches' => []]);
         }
 
+        app(KmsTelemetryService::class)->resolveSessionToken($request);
+
         $rawNrp = trim((string) $request->get('nrp', ''));
         $cleanNrp = preg_replace('/\D/', '', $rawNrp);
         $nrp = (strlen($cleanNrp) === 9) ? $cleanNrp : '';
@@ -1104,6 +1134,41 @@ class PertanyaanController extends Controller
         }, $topMatches);
 
         return response()->json(['matches' => $formattedMatches]);
+    }
+
+    /**
+     * Menyimpan feedback mahasiswa ("Ya" / "Tidak Membantu") dari halaman FAQ.
+     */
+    public function simpanFeedback(Request $request, KmsTelemetryService $telemetry)
+    {
+        $validated = $request->validate([
+            'pertanyaan_id' => 'required|integer|exists:pertanyaans,id',
+            'membantu' => 'required|boolean',
+            'nrp' => 'nullable|digits:9',
+        ]);
+
+        $faq = Pertanyaan::where('status', Pertanyaan::DISETUJUI)
+            ->findOrFail($validated['pertanyaan_id']);
+
+        $isFaqUmum = empty($faq->fakultas) || $faq->fakultas === 'umum';
+        if (!$isFaqUmum && FakultasHelper::getKodeFromNrp($validated['nrp'] ?? null) === null) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'NRP valid wajib diisi untuk memberi feedback pada FAQ fakultas.',
+            ], 422);
+        }
+
+        $feedback = $telemetry->catatFeedback(
+            $request,
+            $faq,
+            (bool) $validated['membantu'],
+            $validated['nrp'] ?? null
+        );
+
+        return response()->json([
+            'ok' => true,
+            'membantu' => $feedback?->membantu ?? (bool) $validated['membantu'],
+        ]);
     }
 
     /**

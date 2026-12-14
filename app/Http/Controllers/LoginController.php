@@ -44,7 +44,7 @@ class LoginController extends Controller
     {
         return match ($role) {
             'validator' => redirect()->route('validator.index'),
-            'super_admin' => redirect()->route('superadmin.index'),
+            'super_admin' => redirect()->route('superadmin.laporan'),
             'data_entry' => redirect()->route('pertanyaan.index'),
             default => null,
         };

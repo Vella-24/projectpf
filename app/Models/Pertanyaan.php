@@ -177,6 +177,16 @@ class Pertanyaan extends Model
         );
     }
 
+    public function feedbacks()
+    {
+        return $this->hasMany(PertanyaanFeedback::class, 'pertanyaan_id');
+    }
+
+    public function kunjungans()
+    {
+        return $this->hasMany(KmsKunjungan::class, 'pertanyaan_id');
+    }
+
     public function validator()
     {
         return $this->belongsTo(User::class, 'validator_id');
