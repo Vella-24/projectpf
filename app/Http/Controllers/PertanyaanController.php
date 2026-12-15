@@ -826,6 +826,50 @@ class PertanyaanController extends Controller
             $this->applyPersonalisasiQuery($query, $request);
 
             $pertanyaans = $query->paginate(10)->withQueryString();
+
+            // Fallback fuzzy matching jika pencarian SQL LIKE tidak menemukan hasil (misal karena typo)
+            if ($request->filled('q') && $pertanyaans->isEmpty()) {
+                $searchTerm = trim($request->q);
+                if (mb_strlen($searchTerm, 'UTF-8') >= 2) {
+                    $fuzzyQuery = Pertanyaan::with(['kategori', 'user', 'tags'])->where('status', 2);
+
+                    if ($request->filled('kategori_id')) {
+                        $fuzzyQuery->where('kategori_id', $request->kategori_id);
+                    }
+
+                    $this->applyPersonalisasiQuery($fuzzyQuery, $request);
+                    $candidates = $fuzzyQuery->get();
+
+                    $scored = [];
+                    foreach ($candidates as $item) {
+                        $score = $this->hitungSkorRelevansi($searchTerm, $item);
+                        if ($fakultasMahasiswa && $item->fakultas === $fakultasMahasiswa) {
+                            $score += 5.0;
+                        }
+                        if ($score >= 75.0) {
+                            $scored[] = ['item' => $item, 'score' => $score];
+                        }
+                    }
+
+                    usort($scored, fn ($a, $b) => $b['score'] <=> $a['score']);
+
+                    if (!empty($scored)) {
+                        $bestScore = $scored[0]['score'];
+                        $scored = array_filter($scored, fn ($entry) => ($bestScore - $entry['score']) <= 15.0);
+                    }
+
+                    $matchedItems = collect(array_map(fn ($entry) => $entry['item'], $scored));
+                    $page = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+                    $perPage = 10;
+                    $pertanyaans = new \Illuminate\Pagination\LengthAwarePaginator(
+                        $matchedItems->forPage($page, $perPage)->values(),
+                        $matchedItems->count(),
+                        $perPage,
+                        $page,
+                        ['path' => $request->url(), 'query' => $request->query()]
+                    );
+                }
+            }
         } else {
             // Awal buka: belum melakukan pencarian, tidak memuat daftar pertanyaan
             $pertanyaans = Pertanyaan::whereRaw('1 = 0')->paginate(10);
@@ -1081,10 +1125,18 @@ class PertanyaanController extends Controller
         $nrp = (strlen($cleanNrp) === 9) ? $cleanNrp : '';
         $fakultasMahasiswa = $nrp ? \App\Helpers\FakultasHelper::getKodeFromNrp($nrp) : null;
 
-        // Ambil semua pertanyaan yang berstatus disetujui
-        $pertanyaans = Pertanyaan::with('tags')
-            ->where('status', 2)
-            ->get(['id', 'judul_pertanyaan', 'isi_jawaban', 'fakultas']);
+        // Ambil pertanyaan yang berstatus disetujui; jika NRP terdeteksi, batasi ke fakultas mahasiswa + umum
+        $query = Pertanyaan::with('tags')->where('status', 2);
+
+        if ($fakultasMahasiswa) {
+            $query->where(function ($q) use ($fakultasMahasiswa) {
+                $q->where('fakultas', $fakultasMahasiswa)
+                  ->orWhere('fakultas', 'umum')
+                  ->orWhereNull('fakultas');
+            });
+        }
+
+        $pertanyaans = $query->get(['id', 'judul_pertanyaan', 'isi_jawaban', 'fakultas']);
 
         $scored = [];
 
@@ -1096,9 +1148,8 @@ class PertanyaanController extends Controller
                 $score += 5.0;
             }
 
-            // Ambang batas 50% — cukup rendah untuk menangkap typo berat,
-            // tapi cukup tinggi untuk memfilter teks acak/tidak relevan
-            if ($score >= 50.0) {
+            // Ambang batas 75% — menjaga toleransi typo sambil memblokir teks tidak relevan
+            if ($score >= 75.0) {
                 $scored[] = [
                     'item'  => $item,
                     'score' => $score,
@@ -1109,13 +1160,11 @@ class PertanyaanController extends Controller
         // Urutkan dari skor kecocokan tertinggi ke terendah
         usort($scored, fn($a, $b) => $b['score'] <=> $a['score']);
 
-        // Filter: hanya tampilkan hasil yang tidak terlalu jauh dari skor tertinggi
-        // Jika skor tertinggi 100 dan kedua 70, gap = 30 → yang kedua tidak ditampilkan
-        // Ini memastikan hanya FAQ yang benar-benar relevan yang muncul
+        // Filter: hanya tampilkan hasil yang dekat dengan skor tertinggi (gap maksimal 15 poin)
         if (!empty($scored)) {
             $bestScore = $scored[0]['score'];
             $scored = array_filter($scored, function ($entry) use ($bestScore) {
-                return ($bestScore - $entry['score']) <= 25.0;
+                return ($bestScore - $entry['score']) <= 15.0;
             });
         }
 
@@ -1210,19 +1259,39 @@ class PertanyaanController extends Controller
             return 85.0;
         }
 
-        // 4. Token-by-token fuzzy matching
-        $qWords     = array_values(array_filter(explode(' ', $cleanQuery), fn($w) => trim($w) !== ''));
+        // 4. Token-by-token fuzzy matching dengan pembobotan kata kunci vs kata umum (stopword)
+        $qWords = array_values(array_filter(
+            explode(' ', $cleanQuery),
+            fn($w) => mb_strlen(trim($w), 'UTF-8') >= 2
+        ));
         $titleWords = preg_split('/[\s\(\)\,\.\?\!\/\-\:\;\"\']+/u', $cleanTitle, -1, PREG_SPLIT_NO_EMPTY);
 
         if (empty($qWords) || empty($titleWords)) {
             return 0.0;
         }
 
+        $stopwords = [
+            'ada', 'aja', 'apa', 'apakah', 'atau', 'bagaimana', 'bagi', 'berapa', 'bila', 'bisa',
+            'boleh', 'cara', 'dan', 'dari', 'dengan', 'di', 'dimana', 'gimana', 'ini', 'itu',
+            'jenis', 'jika', 'kalau', 'kami', 'kapan', 'ke', 'kenapa', 'kok', 'mahasiswa', 'mana',
+            'mengapa', 'pada', 'saja', 'saya', 'seputar', 'siapa', 'tentang', 'ubaya', 'untuk',
+            'ya', 'yang',
+        ];
+
         $allTargetWords = array_merge($titleWords, $tagNames);
-        $totalWordScore = 0.0;
+        $weightedScoreSum = 0.0;
+        $totalWeight = 0.0;
+        $contentWordCount = 0;
+        $contentWordMatches = 0;
 
         foreach ($qWords as $qw) {
             $bestWordScore = 0.0;
+            $isStopword = in_array($qw, $stopwords, true);
+            $weight = $isStopword ? 0.25 : 1.0;
+
+            if (!$isStopword) {
+                $contentWordCount++;
+            }
 
             foreach ($allTargetWords as $tw) {
                 // Exact word match
@@ -1244,7 +1313,6 @@ class PertanyaanController extends Controller
                 }
 
                 // Fuzzy matching menggunakan Levenshtein Distance & Similar Text
-                // Tidak ada batasan jumlah typo — skor turun secara proporsional terhadap jarak edit
                 $maxLen = max(mb_strlen($qw), mb_strlen($tw));
                 if ($maxLen >= 3) {
                     $s1 = mb_substr($qw, 0, 255);
@@ -1254,21 +1322,31 @@ class PertanyaanController extends Controller
                     $levScore = (1 - ($dist / $maxLen)) * 100.0;
 
                     similar_text($s1, $s2, $simScore);
-                    $fuzzyScore = max($levScore, (float) $simScore);
+                    $fuzzyScore = ($levScore + (float) $simScore) / 2.0;
 
                     $bestWordScore = max($bestWordScore, $fuzzyScore);
                 }
             }
 
-            // Bonus: jika kata query ditemukan di isi jawaban meskipun tidak di judul
-            if ($bestWordScore < 50.0 && str_contains($cleanAnswer, $qw)) {
+            // Bonus isi jawaban hanya untuk kata bermakna (>= 4 huruf) dan harus cocok kata utuh
+            if ($bestWordScore < 50.0 && mb_strlen($qw, 'UTF-8') >= 4 && preg_match('/\b' . preg_quote($qw, '/') . '\b/u', $cleanAnswer)) {
                 $bestWordScore = max($bestWordScore, 65.0);
             }
 
-            $totalWordScore += $bestWordScore;
+            if (!$isStopword && $bestWordScore >= 72.0) {
+                $contentWordMatches++;
+            }
+
+            $weightedScoreSum += $bestWordScore * $weight;
+            $totalWeight += $weight;
         }
 
-        return $totalWordScore / count($qWords);
+        // Jika query punya kata kunci utama, semua kata kunci utama wajib cocok
+        if ($contentWordCount > 0 && $contentWordMatches < $contentWordCount) {
+            return 0.0;
+        }
+
+        return $totalWeight > 0 ? ($weightedScoreSum / $totalWeight) : 0.0;
     }
 }
 

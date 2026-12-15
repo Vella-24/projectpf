@@ -531,7 +531,7 @@
                     <p class="mt-1 text-sm text-gray-500">Ajukan pertanyaan baru ke fakultasmu atau unit Umum/Pusat.</p>
                 </div>
                 <a
-                    href="{{ route('mahasiswa.ajukan', array_filter(['nrp' => $nrp, 'pertanyaan' => request('q')])) }}"
+                    href="{{ route('mahasiswa.ajukan', array_filter(['nrp' => $nrp])) }}"
                     class="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#7C1224] px-5 py-3 text-sm font-bold text-white hover:bg-[#5C0A19] transition">
                     Ajukan pertanyaan baru
                 </a>
