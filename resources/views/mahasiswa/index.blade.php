@@ -539,32 +539,6 @@
         </section>
         @endif
 
-        <!-- Strip Ulasan Pengguna (Ringkas, menempel rapi di atas Footer) -->
-        <section aria-label="Ulasan Pengguna" class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 mt-auto pt-2 pb-4">
-            <div class="rounded-2xl border border-rose-100/90 bg-white/95 px-4 py-3 sm:px-5 sm:py-3.5 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-9 h-9 rounded-xl bg-rose-50 text-[#7C1224] flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                        </svg>
-                    </div>
-                    <div class="min-w-0">
-                        <h3 class="text-sm font-bold text-gray-900 leading-snug">Bagikan ulasanmu tentang ASK UBAYA</h3>
-                        <p class="text-xs text-gray-500 mt-0.5 leading-relaxed">Sudah mencoba ASK UBAYA? Ceritakan pengalaman dan masukanmu agar kami bisa terus berkembang.</p>
-                    </div>
-                </div>
-                <a
-                    href="https://forms.gle/1JfnqdPt8hn4cNaj8"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-2 text-xs font-bold text-[#7C1224] hover:bg-[#7C1224] hover:text-white hover:border-[#7C1224] transition">
-                    <span>Beri Ulasan</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-                    </svg>
-                </a>
-            </div>
-        </section>
     </main>
 
     <!-- Footer (Lebih Ringkas & Pas di Layar) -->
