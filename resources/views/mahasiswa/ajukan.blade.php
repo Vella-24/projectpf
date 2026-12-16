@@ -359,11 +359,83 @@
             }
         }
 
+        const NRP_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 menit
+        let nrpIdleTimer = null;
+        let lastNrpActivityPersist = 0;
+
+        function clearExpiredNrp() {
+            localStorage.removeItem('askubaya_nrp');
+            localStorage.removeItem('askubaya_nrp_last_activity');
+
+            const nrpInput = document.getElementById('nrp');
+            if (nrpInput) {
+                nrpInput.value = '';
+                detectFaculty('');
+            }
+            const emailInput = document.getElementById('email_mahasiswa');
+            if (emailInput) {
+                emailInput.value = '';
+            }
+
+            const currentUrl = new URL(window.location.href);
+            if (currentUrl.searchParams.has('nrp')) {
+                currentUrl.searchParams.delete('nrp');
+                window.history.replaceState({}, '', currentUrl.toString());
+            }
+
+            document.querySelectorAll('a[href*="nrp="]').forEach(link => {
+                const linkUrl = new URL(link.href, window.location.origin);
+                linkUrl.searchParams.delete('nrp');
+                link.href = linkUrl.toString();
+            });
+        }
+
+        function isNrpExpired() {
+            const lastActivity = Number(localStorage.getItem('askubaya_nrp_last_activity') || '0');
+            return lastActivity > 0 && (Date.now() - lastActivity) >= NRP_IDLE_TIMEOUT_MS;
+        }
+
+        function resetNrpIdleTimer() {
+            const nrpInput = document.getElementById('nrp');
+            if (!nrpInput || !nrpInput.value.trim()) return;
+
+            const now = Date.now();
+            if (now - lastNrpActivityPersist > 1000) {
+                localStorage.setItem('askubaya_nrp_last_activity', String(now));
+                lastNrpActivityPersist = now;
+            }
+            if (nrpIdleTimer) clearTimeout(nrpIdleTimer);
+            nrpIdleTimer = setTimeout(() => {
+                clearExpiredNrp();
+            }, NRP_IDLE_TIMEOUT_MS);
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             const nrpInput = document.getElementById('nrp');
             if (nrpInput) {
-                detectFaculty(nrpInput.value);
+                if (nrpInput.value.trim() && isNrpExpired()) {
+                    clearExpiredNrp();
+                } else {
+                    detectFaculty(nrpInput.value);
+                    if (nrpInput.value.trim()) {
+                        if (!localStorage.getItem('askubaya_nrp_last_activity')) {
+                            localStorage.setItem('askubaya_nrp_last_activity', String(Date.now()));
+                        }
+                        resetNrpIdleTimer();
+                    }
+                }
             }
+
+            ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click', 'input'].forEach(evt => {
+                window.addEventListener(evt, resetNrpIdleTimer, { passive: true });
+            });
+
+            document.addEventListener('visibilitychange', () => {
+                const nrpEl = document.getElementById('nrp');
+                if (document.visibilityState === 'visible' && nrpEl && nrpEl.value.trim() && isNrpExpired()) {
+                    clearExpiredNrp();
+                }
+            });
         });
     </script>
 </body>

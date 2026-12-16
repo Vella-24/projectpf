@@ -715,6 +715,7 @@
             }
 
             localStorage.setItem('askubaya_nrp', val);
+            localStorage.setItem('askubaya_nrp_last_activity', String(Date.now()));
             const url = new URL(window.location.href);
             url.searchParams.set('nrp', val);
             url.searchParams.delete('tampilkan_semua');
@@ -751,6 +752,7 @@
             }
 
             localStorage.setItem('askubaya_nrp', val);
+            localStorage.setItem('askubaya_nrp_last_activity', String(Date.now()));
             closeNrpModal();
 
             const url = new URL(window.location.href);
@@ -759,8 +761,13 @@
             window.location.href = url.toString();
         }
 
+        const NRP_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 menit
+        let nrpIdleTimer = null;
+        let lastNrpActivityPersist = 0;
+
         function clearStoredNrp() {
             localStorage.removeItem('askubaya_nrp');
+            localStorage.removeItem('askubaya_nrp_last_activity');
             const url = new URL(window.location.href);
             url.searchParams.delete('nrp');
             url.searchParams.delete('tampilkan_semua');
@@ -768,14 +775,65 @@
             window.location.href = url.toString();
         }
 
+        function isNrpExpired() {
+            const lastActivity = Number(localStorage.getItem('askubaya_nrp_last_activity') || '0');
+            return lastActivity > 0 && (Date.now() - lastActivity) >= NRP_IDLE_TIMEOUT_MS;
+        }
+
+        function resetNrpIdleTimer() {
+            const now = Date.now();
+            if (now - lastNrpActivityPersist > 1000) {
+                localStorage.setItem('askubaya_nrp_last_activity', String(now));
+                lastNrpActivityPersist = now;
+            }
+            if (nrpIdleTimer) clearTimeout(nrpIdleTimer);
+            nrpIdleTimer = setTimeout(() => {
+                clearStoredNrp();
+            }, NRP_IDLE_TIMEOUT_MS);
+        }
+
+        function initNrpIdleWatcher() {
+            const urlNrp = new URLSearchParams(window.location.search).get('nrp');
+            if (!urlNrp) return;
+
+            if (isNrpExpired()) {
+                clearStoredNrp();
+                return;
+            }
+
+            if (!localStorage.getItem('askubaya_nrp_last_activity')) {
+                localStorage.setItem('askubaya_nrp_last_activity', String(Date.now()));
+            }
+
+            resetNrpIdleTimer();
+
+            ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(evt => {
+                window.addEventListener(evt, resetNrpIdleTimer, { passive: true });
+            });
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && isNrpExpired()) {
+                    clearStoredNrp();
+                }
+            });
+        }
+
         function loadNrp() {
             const urlParams = new URLSearchParams(window.location.search);
             const urlNrp = urlParams.get('nrp');
 
             if (urlNrp) {
+                if (isNrpExpired()) {
+                    clearStoredNrp();
+                    return;
+                }
                 localStorage.setItem('askubaya_nrp', urlNrp);
+                if (!localStorage.getItem('askubaya_nrp_last_activity')) {
+                    localStorage.setItem('askubaya_nrp_last_activity', String(Date.now()));
+                }
             } else {
                 localStorage.removeItem('askubaya_nrp');
+                localStorage.removeItem('askubaya_nrp_last_activity');
             }
             // Input NRP dan link pertanyaan lanjutan / ajukan pertanyaan hanya terisi
             // jika NRP benar-benar dimasukkan pada halaman awal (ada di parameter URL ?nrp=...)
@@ -876,6 +934,7 @@
 
        document.addEventListener('DOMContentLoaded', function() {
             loadNrp();
+            initNrpIdleWatcher();
 
             const currentUrl = new URL(window.location.href);
             if (currentUrl.searchParams.has('nrp_cleared')) {
