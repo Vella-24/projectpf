@@ -55,7 +55,9 @@ class SimplePdfService
             [
                 'Sesi Unik Layanan KMS',
                 number_format($kpis['total_pengunjung_unik']),
-                number_format($kpis['pengguna_nrp_unik']) . ' dengan NRP / ' . number_format($kpis['sesi_tanpa_nrp_unik']) . ' tanpa NRP',
+                $scopeMode === 'fakultas'
+                    ? number_format($kpis['pengguna_nrp_unik']) . ' pengunjung / sesi unik'
+                    : number_format($kpis['pengguna_nrp_unik']) . ' dengan NRP / ' . number_format($kpis['sesi_tanpa_nrp_unik']) . ' tanpa NRP',
             ],
             ['Total Pertanyaan Diajukan Mahasiswa', number_format($kpis['total_pertanyaan_diajukan']), "{$kpis['pertanyaan_selesai']} selesai / {$kpis['pertanyaan_menunggu']} aktif ditangani"],
             ['Tingkat Kepuasan & Kegunaan Informasi', $kpis['tingkat_kepuasan'] . '%', "{$kpis['feedback_ya']} klik Ya vs {$kpis['feedback_tidak']} klik Tidak Membantu"],

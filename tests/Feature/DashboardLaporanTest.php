@@ -195,6 +195,9 @@ class DashboardLaporanTest extends TestCase
             ->get(route('validator.laporan', ['unit' => '11']))
             ->assertOk()
             ->assertSee('Sesi Layanan KMS Fakultas Teknik')
+            ->assertSee('Pengunjung / sesi unik')
+            ->assertDontSee('Pengunjung / sesi unik (NRP)')
+            ->assertDontSee('Pengunjung / sesi unik (NRP &amp; non-NRP)', false)
             ->assertSee('Kanal &amp; Tindak Lanjut Pertanyaan', false)
             ->assertSee('160422015')
             ->assertSee('Tindak lanjut khusus Fakultas Teknik')
@@ -237,6 +240,7 @@ class DashboardLaporanTest extends TestCase
         $this->withSession($this->sessionFor($admin))
             ->get(route('superadmin.laporan'))
             ->assertOk()
+            ->assertSee('Pengunjung / sesi unik (NRP &amp; non-NRP)', false)
             ->assertSee('Fakultas Paling Aktif')
             ->assertSee('Beban Pertanyaan per Unit (Lanjutan vs Ajukan Baru)')
             ->assertSee('Asal Fakultas Penanya ke Unit Umum (Pusat)')
@@ -252,12 +256,21 @@ class DashboardLaporanTest extends TestCase
             ->assertDontSee('Grafik Relevansi per Kategori')
             ->assertDontSee('Penggunaan Layanan KMS per Fakultas')
             ->assertDontSee('Semua Kategori')
-            ->assertDontSee('name="kategori_id"', false);
+            ->assertDontSee('name="kategori_id"', false)
+            ->assertDontSee('Unit Umum (Pusat / Penunjang)');
+
+        $this->withSession($this->sessionFor($admin))
+            ->get(route('superadmin.laporan', ['unit' => 'umum']))
+            ->assertOk()
+            ->assertSee('Semua Unit &amp; Fakultas (Universitas)', false);
 
         $this->withSession($this->sessionFor($admin))
             ->get(route('superadmin.laporan', ['unit' => '11']))
             ->assertOk()
             ->assertSee('Sesi Layanan KMS Fakultas Farmasi')
+            ->assertSee('Pengunjung / sesi unik')
+            ->assertDontSee('Pengunjung / sesi unik (NRP)')
+            ->assertDontSee('Pengunjung / sesi unik (NRP &amp; non-NRP)', false)
             ->assertSee('110122008')
             ->assertDontSee('Fakultas Paling Aktif')
             ->assertDontSee('160422015');

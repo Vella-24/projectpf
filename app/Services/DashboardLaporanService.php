@@ -101,7 +101,7 @@ class DashboardLaporanService
 
         if ($isValidator) {
             $unit = $userUnit ?: 'umum';
-        } elseif ($requestedUnit === 'semua' || FakultasHelper::isValidKode($requestedUnit)) {
+        } elseif ($requestedUnit === 'semua' || array_key_exists($requestedUnit, FakultasHelper::getAll())) {
             $unit = $requestedUnit;
         } else {
             $unit = 'semua';

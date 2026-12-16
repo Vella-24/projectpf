@@ -104,7 +104,6 @@
                     <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Unit / Fakultas</label>
                     <select name="unit" class="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50/70 text-xs font-semibold text-gray-800 focus:bg-white focus:outline-none focus:border-[#741228]">
                         <option value="semua" {{ $filters['unit'] === 'semua' ? 'selected' : '' }}>Semua Fakultas &amp; Unit Pusat</option>
-                        <option value="umum" {{ $filters['unit'] === 'umum' ? 'selected' : '' }}>Unit Umum (Pusat / Penunjang)</option>
                         @foreach($report['daftar_fakultas'] as $kode => $nama)
                             <option value="{{ $kode }}" {{ $filters['unit'] === (string) $kode ? 'selected' : '' }}>{{ $nama }}</option>
                         @endforeach
@@ -132,7 +131,9 @@
             <div class="min-w-0">
                 <p class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400">Kunjungan Layanan KMS</p>
                 <p class="text-2xl sm:text-3xl font-black text-gray-900 mt-1.5">{{ number_format($kpis['total_kunjungan']) }}</p>
-                <p class="text-xs text-gray-500 mt-1 font-medium">Pengunjung / sesi unik (NRP &amp; non-NRP)</p>
+                <p class="text-xs text-gray-500 mt-1 font-medium">
+                    {{ $scopeMode === 'fakultas' ? 'Pengunjung / sesi unik' : 'Pengunjung / sesi unik (NRP & non-NRP)' }}
+                </p>
             </div>
             <div class="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
