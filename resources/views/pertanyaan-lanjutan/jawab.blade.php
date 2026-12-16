@@ -128,7 +128,6 @@
                 @endif
                 <option value="email" {{ old('tindak_lanjut') === 'email' ? 'selected' : '' }}>Balas khusus melalui email mahasiswa</option>
             </select>
-            <p class="mt-2 text-xs text-gray-500">Tiket dapat ditutup dengan alasan tanpa mengubah Q&A.</p>
         </div>
 
         <div id="faqDetailsFields">
@@ -304,26 +303,6 @@
             Kirim Balasan & Selesaikan Tiket
         </button>
 
-    </form>
-
-    {{-- Form Tutup — TERPISAH dari form utama agar tidak perlu isi jawaban --}}
-    <form action="{{ route($routePrefix . 'tutup', $tugas->id) }}" method="POST"
-          onsubmit="return confirm('Yakin menutup pertanyaan ini? Alasan penutupan akan tercatat pada tiket.')">
-        @csrf
-        @method('PATCH')
-        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3">
-            <div>
-                <p class="text-sm font-bold text-amber-800">Tutup tiket tanpa perubahan Q&A</p>
-                <p class="text-xs text-amber-700 mt-0.5">Catat alasan, misalnya informasi sudah jelas pada FAQ asal atau isi pertanyaan tidak dapat ditindaklanjuti.</p>
-            </div>
-            <textarea name="catatan_penutupan" rows="2" required maxlength="1000"
-                      placeholder="Alasan penutupan tiket..."
-                      class="w-full px-4 py-3 rounded-xl border border-amber-200 text-sm">{{ old('catatan_penutupan') }}</textarea>
-            <button type="submit"
-                    class="px-6 py-3 rounded-xl border border-amber-400 bg-white text-sm font-bold text-amber-800 hover:bg-amber-100 transition cursor-pointer">
-                Tutup Tiket dengan Alasan
-            </button>
-        </div>
     </form>
 
 </div>

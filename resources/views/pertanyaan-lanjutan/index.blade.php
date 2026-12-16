@@ -269,11 +269,6 @@
                                         <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
                                         Sudah Dijawab
                                     </span>
-
-                                @else
-                                    <span class="inline-flex items-center gap-1.5 bg-gray-100 text-gray-600 text-xs font-bold px-3 py-1 rounded-full">
-                                        Ditutup
-                                    </span>
                                 @endif
 
                                 <span class="text-xs text-gray-400">
@@ -301,12 +296,6 @@
                                     </p>
                                 @endif
                             </div>
-
-                            @if($item->catatan_penutupan)
-                                <div class="mt-3 rounded-xl bg-amber-50 border border-amber-100 p-3 text-xs text-amber-900">
-                                    <strong>Alasan penutupan:</strong> {{ $item->catatan_penutupan }}
-                                </div>
-                            @endif
 
                         </div>
 
@@ -408,12 +397,6 @@
                                 <span class="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-semibold">
                                     <i class="fas fa-check"></i>
                                     <span>Selesai Dijawab</span>
-                                </span>
-
-                            @else
-
-                                <span class="inline-flex items-center gap-2 px-4 py-2.5 bg-gray-100 text-gray-500 rounded-xl text-xs font-semibold">
-                                    <span>Ditutup</span>
                                 </span>
 
                             @endif
@@ -624,7 +607,6 @@
             if (normalized === 'baru') normalized = '0';
             else if (normalized === 'sedang_ditangani') normalized = '1';
             else if (normalized === 'dijawab') normalized = '2';
-            else if (normalized === 'ditutup') normalized = '3';
 
             const cards = document.querySelectorAll('[data-filter-card]');
             cards.forEach(card => {

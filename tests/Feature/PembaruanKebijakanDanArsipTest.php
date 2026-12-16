@@ -815,30 +815,6 @@ class PembaruanKebijakanDanArsipTest extends TestCase
         $this->assertSame('Silakan hubungi bagian akademik untuk bantuan lebih lanjut.', $ticket->jawaban);
     }
 
-    public function test_data_entry_must_record_a_reason_when_closing_a_ticket(): void
-    {
-        $staff = $this->makeUser('data_entry', '16');
-        $ticket = \App\Models\PertanyaanLanjutan::create([
-            'pertanyaan_id' => null,
-            'email_mahasiswa' => 'mahasiswa@example.test',
-            'nrp' => '161234567',
-            'isi_pertanyaan' => 'Pertanyaan yang tidak jelas.',
-            'fakultas' => '16',
-            'data_entry_id' => $staff->id,
-            'status' => \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI,
-        ]);
-
-        $this->withSession($this->sessionFor($staff))
-            ->patch(route('pertanyaanLanjutan.tutup', $ticket->id), [
-                'catatan_penutupan' => 'Isi pertanyaan belum jelas untuk ditindaklanjuti.',
-            ])
-            ->assertRedirect(route('pertanyaanLanjutan.index'));
-
-        $ticket->refresh();
-        $this->assertSame(\App\Models\PertanyaanLanjutan::DITUTUP, (int) $ticket->status);
-        $this->assertSame('Isi pertanyaan belum jelas untuk ditindaklanjuti.', $ticket->catatan_penutupan);
-    }
-
     public function test_validator_antrean_validasi_separates_perlu_ditinjau_and_menunggu_data_entry_with_unit_isolation(): void
     {
         $de16 = $this->makeUser('data_entry', '16', User::STATUS_AKTIF, 'DE Teknik');

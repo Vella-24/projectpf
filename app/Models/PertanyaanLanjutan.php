@@ -12,7 +12,6 @@ class PertanyaanLanjutan extends Model
     public const BARU = 0;
     public const SEDANG_DITANGANI = 1;
     public const DIJAWAB = 2;
-    public const DITUTUP = 3;
 
     protected $fillable = [
         'pertanyaan_id',
@@ -28,7 +27,6 @@ class PertanyaanLanjutan extends Model
         'diambil_pada',
         'jawaban',
         'jenis_tindak_lanjut',
-        'catatan_penutupan',
     ];
 
     /**
@@ -61,7 +59,6 @@ class PertanyaanLanjutan extends Model
             self::BARU => 'Belum Ditangani',
             self::SEDANG_DITANGANI => 'Sedang Ditangani',
             self::DIJAWAB => 'Sudah Dijawab',
-            self::DITUTUP => 'Ditutup',
         ];
     }
 
@@ -82,7 +79,6 @@ class PertanyaanLanjutan extends Model
             'baru' => self::BARU,
             'sedang_ditangani', 'diproses' => self::SEDANG_DITANGANI,
             'dijawab', 'selesai' => self::DIJAWAB,
-            'ditutup' => self::DITUTUP,
             default => null,
         };
     }
@@ -96,7 +92,6 @@ class PertanyaanLanjutan extends Model
             self::BARU => 'Belum Ditangani',
             self::SEDANG_DITANGANI => 'Sedang Ditangani',
             self::DIJAWAB => 'Sudah Dijawab',
-            self::DITUTUP => 'Ditutup',
             default => 'Belum Ditangani',
         };
     }

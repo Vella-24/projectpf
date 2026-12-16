@@ -235,7 +235,7 @@ class DashboardLaporanService
 
         $totalPertanyaan = $tickets->count();
         $pertanyaanSelesai = $tickets
-            ->whereIn('status', [PertanyaanLanjutan::DIJAWAB, PertanyaanLanjutan::DITUTUP])
+            ->where('status', PertanyaanLanjutan::DIJAWAB)
             ->count();
         $pertanyaanMenunggu = $totalPertanyaan - $pertanyaanSelesai;
 
@@ -393,7 +393,7 @@ class DashboardLaporanService
         foreach ($grouped as $asalKode => $items) {
             $lanjutanCount = $items->filter(fn ($t) => $t->kanal === 'lanjutan_faq' || ($t->kanal === null && $t->pertanyaan_id !== null))->count();
             $ajukanCount = $items->count() - $lanjutanCount;
-            $selesaiCount = $items->whereIn('status', [PertanyaanLanjutan::DIJAWAB, PertanyaanLanjutan::DITUTUP])->count();
+            $selesaiCount = $items->where('status', PertanyaanLanjutan::DIJAWAB)->count();
 
             $rows[] = [
                 'asal_kode' => $asalKode,
@@ -440,7 +440,7 @@ class DashboardLaporanService
 
             $lanjutanCount = $unitTickets->filter(fn ($t) => $t->kanal === 'lanjutan_faq' || ($t->kanal === null && $t->pertanyaan_id !== null))->count();
             $ajukanCount = $unitTickets->count() - $lanjutanCount;
-            $selesaiCount = $unitTickets->whereIn('status', [PertanyaanLanjutan::DIJAWAB, PertanyaanLanjutan::DITUTUP])->count();
+            $selesaiCount = $unitTickets->where('status', PertanyaanLanjutan::DIJAWAB)->count();
 
             $rows[] = [
                 'unit_kode' => $unitKode,
@@ -471,12 +471,11 @@ class DashboardLaporanService
         $total = $tickets->count();
         $lanjutanCount = $tickets->filter(fn ($t) => $t->kanal === 'lanjutan_faq' || ($t->kanal === null && $t->pertanyaan_id !== null))->count();
         $ajukanCount = $total - $lanjutanCount;
-        $selesaiCount = $tickets->whereIn('status', [PertanyaanLanjutan::DIJAWAB, PertanyaanLanjutan::DITUTUP])->count();
+        $selesaiCount = $tickets->where('status', PertanyaanLanjutan::DIJAWAB)->count();
 
         $faqBaru = $tickets->where('jenis_tindak_lanjut', 'faq_baru')->count();
         $perbaruiFaqAsal = $tickets->where('jenis_tindak_lanjut', 'perbarui_faq_asal')->count();
         $emailPersonal = $tickets->where('jenis_tindak_lanjut', 'email')->count();
-        $ditutup = $tickets->filter(fn ($t) => (int) $t->status === PertanyaanLanjutan::DITUTUP || $t->jenis_tindak_lanjut === 'ditutup')->count();
         $menunggu = $tickets->whereIn('status', [PertanyaanLanjutan::BARU, PertanyaanLanjutan::SEDANG_DITANGANI])->count();
 
         $pct = fn (int $count): float => $total > 0 ? round(($count / $total) * 100, 1) : 0.0;
@@ -502,13 +501,6 @@ class DashboardLaporanService
                 'total' => $emailPersonal,
                 'persentase' => $pct($emailPersonal),
                 'badge_class' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
-            ],
-            [
-                'label' => 'Ditutup dengan Catatan',
-                'keterangan' => 'Tiket ditutup dengan alasan tercatat (duplikat/tidak relevan).',
-                'total' => $ditutup,
-                'persentase' => $pct($ditutup),
-                'badge_class' => 'bg-gray-100 text-gray-700 border-gray-200',
             ],
             [
                 'label' => 'Menunggu / Sedang Ditangani',
@@ -686,7 +678,7 @@ class DashboardLaporanService
                 'nama_mahasiswa' => $list->pluck('nama_mahasiswa')->filter()->first() ?: 'Mahasiswa UBAYA',
                 'asal_fakultas' => $first?->asal_fakultas_nama ?? 'Tidak Diketahui',
                 'total_pertanyaan' => $list->count(),
-                'selesai' => $list->whereIn('status', [PertanyaanLanjutan::DIJAWAB, PertanyaanLanjutan::DITUTUP])->count(),
+                'selesai' => $list->where('status', PertanyaanLanjutan::DIJAWAB)->count(),
                 'kanal_utama' => (string) ($topKanal ?: '-'),
             ];
         }
@@ -708,7 +700,6 @@ class DashboardLaporanService
                 'email' => 'Email Personal',
                 'faq_baru' => 'Dijadikan FAQ Baru',
                 'perbarui_faq_asal' => 'Pembaruan FAQ Asal',
-                'ditutup' => 'Ditutup',
                 default => '-',
             };
 

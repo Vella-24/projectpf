@@ -712,7 +712,6 @@
                             $stBadge = match ($log['status']) {
                                 \App\Models\PertanyaanLanjutan::DIJAWAB => 'bg-emerald-50 text-emerald-700 border-emerald-200',
                                 \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI => 'bg-sky-50 text-sky-700 border-sky-200',
-                                \App\Models\PertanyaanLanjutan::DITUTUP => 'bg-gray-100 text-gray-700 border-gray-200',
                                 default => 'bg-amber-50 text-amber-800 border-amber-200',
                             };
                         @endphp

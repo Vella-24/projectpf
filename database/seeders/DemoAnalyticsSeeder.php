@@ -179,7 +179,7 @@ class DemoAnalyticsSeeder extends Seeder
                 ['130223041', 'Dina Kusuma', '13', 'ajukan_fakultas', null, 'Apakah nilai magang MSIB di luar prodi FBE otomatis dikonversi 20 SKS?', PertanyaanLanjutan::BARU, null, 2],
                 ['110122008', 'Farah Nabila', '11', 'lanjutan_faq', '11', 'Kapan jadwal pembagian kelompok PKL Apotek semester genap Fakultas Farmasi?', PertanyaanLanjutan::DIJAWAB, 'email', 6],
                 ['120123019', 'Hendra Gunawan', '12', 'ajukan_fakultas', null, 'Bagaimana prosedur pendaftaran delegasi lomba Peradilan Semu tingkat nasional di FH?', PertanyaanLanjutan::DIJAWAB, 'faq_baru', 3],
-                ['120123019', 'Hendra Gunawan', 'umum', 'lanjutan_faq', 'umum', 'Apakah poin SKKM lomba eksternal tetap wajib diunggah ke sistem DPK?', PertanyaanLanjutan::DITUTUP, 'ditutup', 8],
+                ['120123019', 'Hendra Gunawan', 'umum', 'lanjutan_faq', 'umum', 'Apakah poin SKKM lomba eksternal tetap wajib diunggah ke sistem DPK?', PertanyaanLanjutan::DIJAWAB, 'faq_baru', 8],
                 ['160423042', 'Budi Santoso', 'umum', 'ajukan_umum', null, 'Berapa minimal IPK untuk mempertahankan beasiswa prestasi UBAYA semester depan?', PertanyaanLanjutan::BARU, null, 0],
                 ['150321007', 'Joko Prasetyo', '15', 'ajukan_fakultas', null, 'Bagaimana mekanisme peminjaman ruang observasi lab psikodiagnostik untuk skripsi?', PertanyaanLanjutan::DIJAWAB, 'email', 7],
                 ['190122030', 'Nadia Rahman', '19', 'lanjutan_faq', '19', 'Apakah pengajuan ethical clearance skripsi FK bisa dilakukan sebelum seminar proposal?', PertanyaanLanjutan::SEDANG_DITANGANI, null, 1],
@@ -202,7 +202,6 @@ class DemoAnalyticsSeeder extends Seeder
                     'isi_pertanyaan' => $isi,
                     'status' => $status,
                     'jenis_tindak_lanjut' => $tindak,
-                    'catatan_penutupan' => $status === PertanyaanLanjutan::DITUTUP ? 'Sudah terjawab di FAQ universitas.' : null,
                     'created_at' => $now->copy()->subDays($daysAgo),
                     'updated_at' => $now->copy()->subDays($daysAgo),
                 ]);

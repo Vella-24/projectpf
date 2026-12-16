@@ -338,7 +338,7 @@ class PertanyaanLanjutanController extends Controller
         if ((int)$tugas->status !== PertanyaanLanjutan::SEDANG_DITANGANI) {
             return redirect()
                 ->route($routeIndex)
-                ->with('error', 'Tugas ini sudah selesai atau ditutup.');
+                ->with('error', 'Tugas ini sudah selesai.');
         }
 
         // Jika jawaban sudah dikirim dan belum dikembalikan Validator (khusus Data Entry),
@@ -662,44 +662,6 @@ class PertanyaanLanjutanController extends Controller
                 'sukses',
                 'Jawaban berhasil dikirim dan masuk ke antrean Validator!'
             );
-    }
-
-    /**
-     * Menutup tiket dengan alasan yang dapat ditelusuri oleh staf unit.
-     */
-    public function tutup($id)
-    {
-        $userRole = session('user.role');
-        if (!in_array($userRole, ['data_entry', 'super_admin'])) {
-            abort(403);
-        }
-
-        $validated = request()->validate([
-            'catatan_penutupan' => 'required|string|max:1000',
-        ], [
-            'catatan_penutupan.required' => 'Tuliskan alasan penutupan tiket.',
-        ]);
-        $userUnit = session('user.unit', 'umum');
-
-        $query = PertanyaanLanjutan::where('data_entry_id', session('user.id'))
-            ->where('status', PertanyaanLanjutan::SEDANG_DITANGANI);
-
-        if ($userRole === 'data_entry') {
-            $query->where('fakultas', $userUnit);
-        }
-
-        $tugas = $query->findOrFail($id);
-        $tugas->update([
-            'status' => PertanyaanLanjutan::DITUTUP,
-            'jenis_tindak_lanjut' => 'ditutup',
-            'catatan_penutupan' => $validated['catatan_penutupan'],
-        ]);
-
-        $routeIndex = $userRole === 'super_admin' ? 'superadmin.pertanyaanLanjutan.index' : 'pertanyaanLanjutan.index';
-
-        return redirect()
-            ->route($routeIndex)
-            ->with('sukses', 'Tiket berhasil ditutup dengan alasan yang tercatat.');
     }
 
     private function notifyIncoming(PertanyaanLanjutan $tiket, string $jenis, string $namaTargetUnit): void
