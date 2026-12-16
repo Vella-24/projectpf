@@ -299,7 +299,7 @@
                             $svg   = $svgIcons[$i % count($svgIcons)];
                             $linkHref = $isSelected
                                 ? route('mahasiswa.index')
-                                : route('mahasiswa.index', array_merge(request()->query(), ['kategori_id' => $cat->id])) . '#hasil-pencarian';
+                                : route('mahasiswa.index', array_merge(request()->except(['nrp_cleared', 'session_reset']), ['kategori_id' => $cat->id])) . '#hasil-pencarian';
                         @endphp
 
                         <a href="{{ $linkHref }}" class="group flex flex-col items-center text-center p-2 sm:p-2.5 rounded-xl sm:rounded-2xl hover:bg-gray-50/80 transition-all duration-200 {{ $isSelected ? 'bg-rose-50/50 ring-2 ring-[#7C1224]' : '' }}">
@@ -653,6 +653,25 @@
             if (body.classList.contains('hidden')) {
                 body.classList.remove('hidden');
                 chevron.classList.add('rotate-180');
+
+                const currentNrp = new URLSearchParams(window.location.search).get('nrp') || '';
+                if (!currentNrp && typeof startNonNrpIdleWatcher === 'function') {
+                    startNonNrpIdleWatcher();
+                }
+
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                fetch('{{ route('mahasiswa.catatFaq') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({
+                        pertanyaan_id: Number(id),
+                        nrp: currentNrp || null
+                    })
+                }).catch(() => {});
             } else {
                 body.classList.add('hidden');
                 chevron.classList.remove('rotate-180');
@@ -714,10 +733,12 @@
                 return;
             }
 
+            localStorage.removeItem('askubaya_anon_last_activity');
             localStorage.setItem('askubaya_nrp', val);
             localStorage.setItem('askubaya_nrp_last_activity', String(Date.now()));
             const url = new URL(window.location.href);
             url.searchParams.set('nrp', val);
+            url.searchParams.set('nrp_entered', '1');
             url.searchParams.delete('tampilkan_semua');
             window.location.href = url.toString();
         }
@@ -751,71 +772,129 @@
                 return;
             }
 
+            localStorage.removeItem('askubaya_anon_last_activity');
             localStorage.setItem('askubaya_nrp', val);
             localStorage.setItem('askubaya_nrp_last_activity', String(Date.now()));
             closeNrpModal();
 
             const url = new URL(window.location.href);
             url.searchParams.set('nrp', val);
+            url.searchParams.set('nrp_entered', '1');
             url.searchParams.delete('tampilkan_semua');
             window.location.href = url.toString();
         }
 
-        const NRP_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 menit
-        let nrpIdleTimer = null;
-        let lastNrpActivityPersist = 0;
+        const NRP_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 menit (Pengguna Ber-NRP)
+        const NON_NRP_IDLE_TIMEOUT_MS = 2 * 60 * 1000; // 2 menit (Pengguna Non-NRP)
+        let idleTimer = null;
+        let lastActivityPersist = 0;
+        let activeIdleMode = null; // 'nrp' | 'non_nrp' | null
+        let idleListenersBound = false;
 
         function clearStoredNrp() {
             localStorage.removeItem('askubaya_nrp');
             localStorage.removeItem('askubaya_nrp_last_activity');
-            const url = new URL(window.location.href);
-            url.searchParams.delete('nrp');
-            url.searchParams.delete('tampilkan_semua');
-            url.searchParams.set('nrp_cleared', '1');
-            window.location.href = url.toString();
+            localStorage.removeItem('askubaya_anon_last_activity');
+            window.location.href = '{{ route('mahasiswa.index') }}?nrp_cleared=1';
         }
 
-        function isNrpExpired() {
-            const lastActivity = Number(localStorage.getItem('askubaya_nrp_last_activity') || '0');
-            return lastActivity > 0 && (Date.now() - lastActivity) >= NRP_IDLE_TIMEOUT_MS;
+        function resetNonNrpSession() {
+            localStorage.removeItem('askubaya_anon_last_activity');
+            window.location.href = '{{ route('mahasiswa.index') }}?session_reset=1';
         }
 
-        function resetNrpIdleTimer() {
+        function isIdleExpired(storageKey, timeoutMs) {
+            const lastActivity = Number(localStorage.getItem(storageKey) || '0');
+            return lastActivity > 0 && (Date.now() - lastActivity) >= timeoutMs;
+        }
+
+        function resetActiveIdleTimer() {
+            if (!activeIdleMode) return;
+
+            const isNrpMode = activeIdleMode === 'nrp';
+            const storageKey = isNrpMode ? 'askubaya_nrp_last_activity' : 'askubaya_anon_last_activity';
+            const timeoutMs = isNrpMode ? NRP_IDLE_TIMEOUT_MS : NON_NRP_IDLE_TIMEOUT_MS;
+
             const now = Date.now();
-            if (now - lastNrpActivityPersist > 1000) {
-                localStorage.setItem('askubaya_nrp_last_activity', String(now));
-                lastNrpActivityPersist = now;
+            if (now - lastActivityPersist > 1000) {
+                localStorage.setItem(storageKey, String(now));
+                lastActivityPersist = now;
             }
-            if (nrpIdleTimer) clearTimeout(nrpIdleTimer);
-            nrpIdleTimer = setTimeout(() => {
-                clearStoredNrp();
-            }, NRP_IDLE_TIMEOUT_MS);
+            if (idleTimer) clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+                if (isNrpMode) {
+                    clearStoredNrp();
+                } else {
+                    resetNonNrpSession();
+                }
+            }, timeoutMs);
         }
 
-        function initNrpIdleWatcher() {
-            const urlNrp = new URLSearchParams(window.location.search).get('nrp');
-            if (!urlNrp) return;
+        function bindIdleListeners() {
+            if (idleListenersBound) return;
+            idleListenersBound = true;
 
-            if (isNrpExpired()) {
-                clearStoredNrp();
-                return;
-            }
-
-            if (!localStorage.getItem('askubaya_nrp_last_activity')) {
-                localStorage.setItem('askubaya_nrp_last_activity', String(Date.now()));
-            }
-
-            resetNrpIdleTimer();
-
-            ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(evt => {
-                window.addEventListener(evt, resetNrpIdleTimer, { passive: true });
+            ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click', 'input'].forEach(evt => {
+                window.addEventListener(evt, resetActiveIdleTimer, { passive: true });
             });
 
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible' && isNrpExpired()) {
+                if (document.visibilityState !== 'visible' || !activeIdleMode) return;
+                if (activeIdleMode === 'nrp' && isIdleExpired('askubaya_nrp_last_activity', NRP_IDLE_TIMEOUT_MS)) {
                     clearStoredNrp();
+                } else if (activeIdleMode === 'non_nrp' && isIdleExpired('askubaya_anon_last_activity', NON_NRP_IDLE_TIMEOUT_MS)) {
+                    resetNonNrpSession();
                 }
             });
+        }
+
+        function startNonNrpIdleWatcher() {
+            if (activeIdleMode) return;
+            activeIdleMode = 'non_nrp';
+            if (!localStorage.getItem('askubaya_anon_last_activity')) {
+                localStorage.setItem('askubaya_anon_last_activity', String(Date.now()));
+            }
+            bindIdleListeners();
+            resetActiveIdleTimer();
+        }
+
+        function hasUrlInteraction() {
+            const params = new URLSearchParams(window.location.search);
+            const q = (params.get('q') || '').trim();
+            const kat = (params.get('kategori_id') || '').trim();
+            const fak = (params.get('fakultas') || '').trim();
+            const open = (params.get('open') || '').trim();
+            const all = (params.get('tampilkan_semua') || '').trim();
+            return Boolean(q || kat || (fak && fak !== 'semua') || open || all);
+        }
+
+        function initIdleWatcher() {
+            const urlNrp = new URLSearchParams(window.location.search).get('nrp');
+            if (urlNrp) {
+                localStorage.removeItem('askubaya_anon_last_activity');
+                if (isIdleExpired('askubaya_nrp_last_activity', NRP_IDLE_TIMEOUT_MS)) {
+                    clearStoredNrp();
+                    return;
+                }
+                activeIdleMode = 'nrp';
+                if (!localStorage.getItem('askubaya_nrp_last_activity')) {
+                    localStorage.setItem('askubaya_nrp_last_activity', String(Date.now()));
+                }
+                bindIdleListeners();
+                resetActiveIdleTimer();
+                return;
+            }
+
+            if (hasUrlInteraction()) {
+                if (isIdleExpired('askubaya_anon_last_activity', NON_NRP_IDLE_TIMEOUT_MS)) {
+                    resetNonNrpSession();
+                    return;
+                }
+                startNonNrpIdleWatcher();
+            } else {
+                // Kondisi Awal (Standby): tidak menjalankan hitung mundur waktu
+                localStorage.removeItem('askubaya_anon_last_activity');
+            }
         }
 
         function loadNrp() {
@@ -823,7 +902,7 @@
             const urlNrp = urlParams.get('nrp');
 
             if (urlNrp) {
-                if (isNrpExpired()) {
+                if (isIdleExpired('askubaya_nrp_last_activity', NRP_IDLE_TIMEOUT_MS)) {
                     clearStoredNrp();
                     return;
                 }
@@ -856,6 +935,9 @@
             const activeNrp = new URLSearchParams(window.location.search).get('nrp')
                 || localStorage.getItem('askubaya_nrp')
                 || '';
+            if (!activeNrp && typeof startNonNrpIdleWatcher === 'function') {
+                startNonNrpIdleWatcher();
+            }
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
             try {
@@ -934,11 +1016,13 @@
 
        document.addEventListener('DOMContentLoaded', function() {
             loadNrp();
-            initNrpIdleWatcher();
+            initIdleWatcher();
 
             const currentUrl = new URL(window.location.href);
-            if (currentUrl.searchParams.has('nrp_cleared')) {
+            if (currentUrl.searchParams.has('nrp_cleared') || currentUrl.searchParams.has('session_reset') || currentUrl.searchParams.has('nrp_entered')) {
                 currentUrl.searchParams.delete('nrp_cleared');
+                currentUrl.searchParams.delete('session_reset');
+                currentUrl.searchParams.delete('nrp_entered');
                 window.history.replaceState({}, '', currentUrl.toString());
             }
 
@@ -996,6 +1080,9 @@
 
                     debounceTimer = setTimeout(() => {
                         const currentNrp = new URLSearchParams(window.location.search).get('nrp') || '';
+                        if (!currentNrp) {
+                            startNonNrpIdleWatcher();
+                        }
                         const nrpQueryParam = currentNrp ? `&nrp=${encodeURIComponent(currentNrp)}` : '';
 
                         fetch(`{{ route('mahasiswa.suggest') }}?q=${encodeURIComponent(query)}${nrpQueryParam}`, {

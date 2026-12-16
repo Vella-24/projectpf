@@ -120,6 +120,14 @@ class PertanyaanLanjutanController extends Controller
         $prefilledPertanyaan = $request->get('pertanyaan', '');
         $tujuanDefault = $request->get('tujuan', 'fakultas');
 
+        $cleanNrp = preg_replace('/\D/', '', $nrp);
+        $validNrp = strlen($cleanNrp) === 9 ? $cleanNrp : null;
+        app(\App\Services\KmsTelemetryService::class)->catatKunjungan($request, [
+            'nrp' => $validNrp,
+            'unit_tujuan' => $fakultasMahasiswa,
+            'kanal' => 'ajukan_pertanyaan',
+        ]);
+
         return view('mahasiswa.ajukan', compact(
             'nrp',
             'fakultasMahasiswa',

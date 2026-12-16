@@ -42,6 +42,21 @@ class KmsTelemetryService
         return sha1((string) $request->ip() . '|' . (string) $request->userAgent());
     }
 
+    /**
+     * Memperbarui token sesi anonim tanpa menambah hitungan kunjungan.
+     */
+    public function resetSessionToken(Request $request): string
+    {
+        $newToken = (string) Str::uuid();
+
+        if ($request->hasSession()) {
+            $request->session()->put(self::SESSION_TOKEN_KEY, $newToken);
+            $request->session()->put(self::LAST_ACTIVITY_KEY, now()->timestamp);
+        }
+
+        return $newToken;
+    }
+
     public function extractValidNrp(?string $rawNrp): ?string
     {
         $clean = preg_replace('/\D/', '', (string) $rawNrp);
@@ -71,6 +86,18 @@ class KmsTelemetryService
         $validNrp = $this->extractValidNrp($context['nrp'] ?? $request->get('nrp'));
         $fakultasAsal = $validNrp ? FakultasHelper::getKodeFromNrp($validNrp) : null;
 
+        // Jalur A: Saat mahasiswa memasukkan NRP, pastikan memakai sesi baru agar catatan
+        // pengunjung Non-NRP sebelumnya pada browser/komputer yang sama tidak tertimpa.
+        if ($validNrp !== null) {
+            $hasExistingAnonInSession = KmsKunjungan::whereNull('nrp')
+                ->where('session_token', $sessionToken)
+                ->exists();
+
+            if ($request->boolean('nrp_entered') || $hasExistingAnonInSession) {
+                $sessionToken = $this->resetSessionToken($request);
+            }
+        }
+
         $kataKunci = isset($context['kata_kunci']) ? trim((string) $context['kata_kunci']) : '';
         $kataKunci = $kataKunci !== '' ? mb_substr($kataKunci, 0, 255, 'UTF-8') : null;
 
@@ -79,11 +106,7 @@ class KmsTelemetryService
         $unitTujuan = $context['unit_tujuan'] ?? null;
         $kanal = (string) ($context['kanal'] ?? 'beranda');
 
-        $identity = $validNrp !== null
-            ? ['nrp' => $validNrp]
-            : ['nrp' => null, 'session_token' => $sessionToken];
-
-        KmsKunjungan::updateOrCreate($identity, [
+        $payload = [
             'session_token' => $sessionToken,
             'nrp' => $validNrp,
             'fakultas_asal' => $fakultasAsal,
@@ -92,7 +115,13 @@ class KmsTelemetryService
             'pertanyaan_id' => $pertanyaanId,
             'kata_kunci' => $kataKunci,
             'kanal' => $kanal,
-        ]);
+        ];
+
+        $identity = $validNrp !== null
+            ? ['nrp' => $validNrp]
+            : ['nrp' => null, 'session_token' => $sessionToken];
+
+        KmsKunjungan::updateOrCreate($identity, $payload);
     }
 
     /**

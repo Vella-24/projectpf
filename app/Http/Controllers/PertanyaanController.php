@@ -890,8 +890,19 @@ class PertanyaanController extends Controller
         $unitTujuan = $openedFaq?->fakultas
             ?: (($filterFakultas && $filterFakultas !== 'semua') ? $filterFakultas : $fakultasMahasiswa);
 
-        if (!$request->boolean('nrp_cleared')) {
-            app(KmsTelemetryService::class)->catatKunjungan($request, [
+        $telemetry = app(KmsTelemetryService::class);
+        $hasInteraction = $nrp !== ''
+            || $isFiltering
+            || $openedFaq !== null
+            || $tampilkanSemua;
+        $isResettingSession = ($request->boolean('nrp_cleared') || $request->boolean('session_reset')) && !$hasInteraction;
+
+        if ($isResettingSession) {
+            // Perbarui sesi ke kondisi awal tanpa menambah hitungan kunjungan
+            $telemetry->resetSessionToken($request);
+        } elseif ($hasInteraction) {
+            // Catat kunjungan hanya jika pengguna sudah memasukkan NRP atau berinteraksi (cari/filter/buka FAQ)
+            $telemetry->catatKunjungan($request, [
                 'nrp' => $nrp ?: null,
                 'unit_tujuan' => $unitTujuan,
                 'kategori_id' => $openedFaq?->kategori_id ?: ($request->filled('kategori_id') ? $request->integer('kategori_id') : null),
@@ -913,6 +924,45 @@ class PertanyaanController extends Controller
             'filterFakultas',
             'jumlahFakultasLain'
         ));
+    }
+
+    /**
+     * Mencatat kunjungan saat mahasiswa mengklik/membuka salah satu pertanyaan FAQ.
+     */
+    public function catatFaqDibuka(Request $request)
+    {
+        $validated = $request->validate([
+            'pertanyaan_id' => 'required|integer|exists:pertanyaans,id',
+            'nrp' => 'nullable|string|max:20',
+        ]);
+
+        $faq = Pertanyaan::where('status', Pertanyaan::DISETUJUI)->find($validated['pertanyaan_id']);
+        if (!$faq) {
+            return response()->json(['ok' => false], 404);
+        }
+
+        $cleanNrp = preg_replace('/\D/', '', (string) ($validated['nrp'] ?? ''));
+        $nrp = (strlen($cleanNrp) === 9) ? $cleanNrp : null;
+
+        app(KmsTelemetryService::class)->catatKunjungan($request, [
+            'nrp' => $nrp,
+            'unit_tujuan' => $faq->fakultas ?: 'umum',
+            'kategori_id' => $faq->kategori_id,
+            'pertanyaan_id' => $faq->id,
+            'kanal' => 'detail_faq',
+        ]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Memperbarui sesi unik tanpa menambah hitungan kunjungan saat idle timeout di halaman form.
+     */
+    public function resetSesiMahasiswa(Request $request)
+    {
+        app(KmsTelemetryService::class)->resetSessionToken($request);
+
+        return response()->json(['ok' => true]);
     }
 
     /**
@@ -1118,12 +1168,17 @@ class PertanyaanController extends Controller
             return response()->json(['matches' => []]);
         }
 
-        app(KmsTelemetryService::class)->resolveSessionToken($request);
-
         $rawNrp = trim((string) $request->get('nrp', ''));
         $cleanNrp = preg_replace('/\D/', '', $rawNrp);
         $nrp = (strlen($cleanNrp) === 9) ? $cleanNrp : '';
         $fakultasMahasiswa = $nrp ? \App\Helpers\FakultasHelper::getKodeFromNrp($nrp) : null;
+
+        app(KmsTelemetryService::class)->catatKunjungan($request, [
+            'nrp' => $nrp ?: null,
+            'unit_tujuan' => $fakultasMahasiswa,
+            'kata_kunci' => $keyword,
+            'kanal' => 'pencarian',
+        ]);
 
         // Ambil pertanyaan yang berstatus disetujui; jika NRP terdeteksi, batasi ke fakultas mahasiswa + umum
         $query = Pertanyaan::with('tags')->where('status', 2);
@@ -1213,6 +1268,14 @@ class PertanyaanController extends Controller
             (bool) $validated['membantu'],
             $validated['nrp'] ?? null
         );
+
+        $telemetry->catatKunjungan($request, [
+            'nrp' => $validated['nrp'] ?? null,
+            'unit_tujuan' => $faq->fakultas ?: 'umum',
+            'kategori_id' => $faq->kategori_id,
+            'pertanyaan_id' => $faq->id,
+            'kanal' => 'detail_faq',
+        ]);
 
         return response()->json([
             'ok' => true,

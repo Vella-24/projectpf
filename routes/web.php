@@ -145,6 +145,12 @@ Route::get('/api/suggest-faq', [PertanyaanController::class, 'suggestFaq'])
 Route::post('/api/faq-feedback', [PertanyaanController::class, 'simpanFeedback'])
     ->name('mahasiswa.feedback');
 
+Route::post('/api/faq-view', [PertanyaanController::class, 'catatFaqDibuka'])
+    ->name('mahasiswa.catatFaq');
+
+Route::post('/mahasiswa/reset-sesi', [PertanyaanController::class, 'resetSesiMahasiswa'])
+    ->name('mahasiswa.resetSesi');
+
 // Mahasiswa mengajukan pertanyaan baru jika jawaban belum ditemukan
 Route::get('/ajukan-pertanyaan', [PertanyaanLanjutanController::class, 'formAjukan'])
     ->name('mahasiswa.ajukan');

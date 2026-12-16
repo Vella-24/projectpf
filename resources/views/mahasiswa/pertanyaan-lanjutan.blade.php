@@ -458,6 +458,14 @@
                 linkUrl.searchParams.delete('nrp');
                 link.href = linkUrl.toString();
             });
+
+            fetch('{{ route('mahasiswa.resetSesi') }}', {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                }
+            }).catch(() => {});
         }
 
         function isNrpExpired() {
