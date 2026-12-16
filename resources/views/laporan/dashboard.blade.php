@@ -16,8 +16,6 @@
     $trenHarian = $report['tren_harian'] ?? [];
     $topKeywords = $report['top_keywords'];
     $topFaqs = $report['top_faqs'];
-    $topPenanya = $report['top_penanya'];
-    $logPertanyaan = $report['log_pertanyaan'];
 
     $exportBaseParams = array_filter([
         'unit' => $isValidator ? null : $filters['unit'],
@@ -669,93 +667,6 @@
                 </table>
             </div>
         </div>
-    </div>
-
-    <!-- Bagian 4: Log & Riwayat Pertanyaan Mahasiswa (Top Penanya) -->
-    <div class="bg-white rounded-2xl border border-gray-100 shadow-2xs p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-                <h3 class="text-sm sm:text-base font-extrabold text-gray-900">Log &amp; Riwayat Pertanyaan Mahasiswa (Top Penanya)</h3>
-                <p class="text-xs text-gray-400 mt-0.5">NRP mahasiswa paling aktif bertanya beserta asal fakultas, jenis pertanyaan, kanal, dan status penyelesaiannya.</p>
-            </div>
-        </div>
-
-        @if(!empty($topPenanya))
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                @foreach(array_slice($topPenanya, 0, 4) as $idx => $tp)
-                    <div class="p-3.5 rounded-xl border border-rose-100 bg-rose-50/30 space-y-1">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-[11px] font-black font-mono text-[#741228]">#{{ $idx + 1 }} &bull; NRP {{ $tp['nrp'] }}</span>
-                            <span class="px-2 py-0.5 rounded-full bg-white border border-rose-200 text-[10px] font-extrabold text-gray-800">{{ $tp['total_pertanyaan'] }}x tanya</span>
-                        </div>
-                        <p class="text-[11px] text-gray-500 truncate">{{ $tp['asal_fakultas'] }}</p>
-                        <p class="text-[10px] text-gray-400 truncate">Kanal utama: {{ $tp['kanal_utama'] }}</p>
-                    </div>
-                @endforeach
-            </div>
-        @endif
-
-        <div class="overflow-x-auto border border-gray-100 rounded-xl">
-            <table class="w-full text-left text-xs text-gray-700">
-                <thead>
-                    <tr class="bg-gray-50 border-b border-gray-100 text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-                        <th class="py-3 px-4 whitespace-nowrap">NRP</th>
-                        <th class="py-3 px-4 whitespace-nowrap">Asal Fakultas</th>
-                        <th class="py-3 px-4 min-w-[240px]">Isi &amp; Jenis Pertanyaan</th>
-                        <th class="py-3 px-4 whitespace-nowrap">Kanal yang Dipilih</th>
-                        <th class="py-3 px-4 text-center whitespace-nowrap">Status Penyelesaian</th>
-                        <th class="py-3 px-4 text-right whitespace-nowrap">Tanggal</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    @forelse($logPertanyaan as $log)
-                        @php
-                            $stBadge = match ($log['status']) {
-                                \App\Models\PertanyaanLanjutan::DIJAWAB => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                                \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI => 'bg-sky-50 text-sky-700 border-sky-200',
-                                default => 'bg-amber-50 text-amber-800 border-amber-200',
-                            };
-                        @endphp
-                        <tr class="hover:bg-gray-50/70 transition">
-                            <td class="py-3 px-4">
-                                <p class="font-mono font-extrabold text-gray-900">{{ $log['nrp'] }}</p>
-                            </td>
-                            <td class="py-3 px-4 font-semibold text-gray-800">{{ $log['asal_fakultas'] }}</td>
-                            <td class="py-3 px-4">
-                                <div class="flex items-center gap-1.5 mb-1 flex-wrap">
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-gray-100 text-gray-700">{{ $log['jenis'] }}</span>
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-[#741228]">{{ $log['kategori_nama'] }}</span>
-                                </div>
-                                <p class="text-xs text-gray-800 line-clamp-2">{{ $log['isi_pertanyaan'] }}</p>
-                            </td>
-                            <td class="py-3 px-4">
-                                <p class="text-xs font-bold text-gray-800">{{ $log['kanal_label'] }}</p>
-                                <p class="text-[11px] text-gray-500">Tujuan: {{ $log['unit_tujuan'] }}</p>
-                            </td>
-                            <td class="py-3 px-4 text-center">
-                                <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border {{ $stBadge }}">
-                                    {{ $log['status_label'] }}
-                                </span>
-                                @if($log['tindak_lanjut_label'] !== '-')
-                                    <p class="text-[10px] text-gray-400 mt-0.5">{{ $log['tindak_lanjut_label'] }}</p>
-                                @endif
-                            </td>
-                            <td class="py-3 px-4 text-right text-[11px] text-gray-500 whitespace-nowrap">{{ $log['created_at'] }}</td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6" class="py-8 text-center text-gray-400">Belum ada riwayat pertanyaan mahasiswa pada filter terpilih.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        @if($logPertanyaan && $logPertanyaan->hasPages())
-            <div class="pt-2">
-                {{ $logPertanyaan->links() }}
-            </div>
-        @endif
     </div>
 </div>
 @endsection

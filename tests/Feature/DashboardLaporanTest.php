@@ -199,9 +199,8 @@ class DashboardLaporanTest extends TestCase
             ->assertDontSee('Pengunjung / sesi unik (NRP)')
             ->assertDontSee('Pengunjung / sesi unik (NRP &amp; non-NRP)', false)
             ->assertSee('Kanal &amp; Tindak Lanjut Pertanyaan', false)
-            ->assertSee('160422015')
-            ->assertSee('Tindak lanjut khusus Fakultas Teknik')
             ->assertSee('Export PDF')
+            ->assertDontSee('Log &amp; Riwayat Pertanyaan Mahasiswa (Top Penanya)', false)
             ->assertDontSee('Excel (.xlsx)')
             ->assertDontSee('Terbanyak dari:')
             ->assertDontSee('Fakultas Paling Aktif')
@@ -228,7 +227,7 @@ class DashboardLaporanTest extends TestCase
             ->assertSee('Fakultas Paling Aktif')
             ->assertSee('Sebaran Fakultas Penanya ke Unit Umum')
             ->assertSee('Kanal &amp; Tindak Lanjut Unit Umum (Pusat)', false)
-            ->assertSee('Pertanyaan beasiswa ke Unit Umum')
+            ->assertDontSee('Log &amp; Riwayat Pertanyaan Mahasiswa (Top Penanya)', false)
             ->assertDontSee('Penggunaan Layanan KMS per Fakultas')
             ->assertSee('Export PDF')
             ->assertDontSee('Excel (.xlsx)')
@@ -245,12 +244,10 @@ class DashboardLaporanTest extends TestCase
             ->assertSee('Beban Pertanyaan per Unit (Lanjutan vs Ajukan Baru)')
             ->assertSee('Asal Fakultas Penanya ke Unit Umum (Pusat)')
             ->assertSee('Terbanyak Bertanya ke Unit Umum')
-            ->assertSee('>NRP</th>', false)
+            ->assertDontSee('Log &amp; Riwayat Pertanyaan Mahasiswa (Top Penanya)', false)
             ->assertDontSee('NRP &amp; Mahasiswa', false)
             ->assertDontSee('Mahasiswa UBAYA')
             ->assertSee('Fakultas Kedokteran')
-            ->assertSee('160422015')
-            ->assertSee('110122008')
             ->assertSee('Export PDF')
             ->assertDontSee('Excel (.xlsx)')
             ->assertDontSee('Grafik Relevansi per Kategori')
@@ -271,7 +268,7 @@ class DashboardLaporanTest extends TestCase
             ->assertSee('Pengunjung / sesi unik')
             ->assertDontSee('Pengunjung / sesi unik (NRP)')
             ->assertDontSee('Pengunjung / sesi unik (NRP &amp; non-NRP)', false)
-            ->assertSee('110122008')
+            ->assertDontSee('Log &amp; Riwayat Pertanyaan Mahasiswa (Top Penanya)', false)
             ->assertDontSee('Fakultas Paling Aktif')
             ->assertDontSee('160422015');
     }
@@ -352,7 +349,7 @@ class DashboardLaporanTest extends TestCase
             ->assertOk()
             ->assertSee('50%')
             ->assertSee('perwalian terlambat')
-            ->assertSee('Kapan jadwal pengajuan cicilan semester ini?');
+            ->assertDontSee('Log &amp; Riwayat Pertanyaan Mahasiswa (Top Penanya)', false);
     }
 
     public function test_feedback_for_faculty_faq_requires_a_valid_nrp_but_general_faq_does_not(): void
