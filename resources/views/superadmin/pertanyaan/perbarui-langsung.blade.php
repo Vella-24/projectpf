@@ -4,7 +4,7 @@
 @section('page_title', 'Perbarui Langsung (Jalur Cepat)')
 
 @section('content')
-<div class="space-y-6 max-w-4xl">
+<div class="space-y-6 w-full">
 
     <form id="form-perbarui-langsung" action="{{ route('superadmin.pertanyaan.perbaruiLangsung', $pertanyaan->id) }}" method="POST">
         @csrf
@@ -30,7 +30,7 @@
         </div>
 
         <!-- Header -->
-        <div class="mb-4">
+        <div class="mb-6">
             <div class="flex items-center gap-2.5 flex-wrap">
                 <h1 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
                     Perbarui Langsung Kebijakan
@@ -69,7 +69,7 @@
             </div>
         @endif
 
-        <div class="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-sm space-y-7">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 lg:p-10 border border-gray-100 shadow-sm space-y-7">
 
             <!-- Pratinjau Jawaban Lama (Yang Akan Diarsipkan) -->
             <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-2">
@@ -77,11 +77,11 @@
                     <span class="text-xs font-bold text-gray-600 uppercase tracking-wider">
                         Jawaban Aktif Saat Ini (Otomatis Masuk Riwayat Arsip)
                     </span>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                         Sedang Tayang
                     </span>
                 </div>
-                <div class="text-xs sm:text-sm text-gray-700 bg-white p-3.5 rounded-xl border border-gray-200/70 whitespace-pre-line leading-relaxed">{{ $pertanyaan->isi_jawaban }}</div>
+                <div class="text-xs sm:text-sm text-gray-700 bg-white p-3.5 rounded-xl border border-gray-200/70 whitespace-pre-line break-words leading-relaxed">{{ $pertanyaan->isi_jawaban }}</div>
             </div>
 
             <!-- Informasi Pertanyaan -->
@@ -171,7 +171,7 @@
                                list="saran-tag"
                                placeholder="Ketik kata kunci lalu tekan Enter atau tombol Tambah"
                                autocomplete="off"
-                               class="w-full px-4 py-3 bg-white rounded-2xl border border-gray-200 text-xs sm:text-sm font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] transition">
+                               class="flex-1 min-w-0 px-4 py-3 bg-white rounded-2xl border border-gray-200 text-xs sm:text-sm font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#741228]/20 focus:border-[#741228] transition">
                         <datalist id="saran-tag">
                             @foreach ($tags as $tag)
                                 <option value="{{ $tag->nama_tag }}"></option>

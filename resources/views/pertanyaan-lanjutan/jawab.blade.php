@@ -284,24 +284,29 @@
                 {{-- Tombol khusus Super Admin --}}
                 <button type="submit"
                         onclick="document.getElementById('aksiJawaban').value='terbitkan'"
-                        class="faq-submit-action faq-publish-action px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
+                        class="faq-publish-action px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
                     ✓ Simpan & Publikasikan
+                </button>
+                <button type="submit"
+                        onclick="document.getElementById('aksiJawaban').value='kirim'"
+                        class="hidden faq-update-action px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
+                    Kirim untuk Validasi →
                 </button>
             @else
                 {{-- Tombol khusus Data Entry --}}
                 <button type="submit"
                         onclick="document.getElementById('aksiJawaban').value='kirim'"
-                        class="faq-submit-action px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
+                        class="faq-dataentry-action px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
                     Kirim untuk Validasi →
                 </button>
             @endif
 
-        </div>
+            <button type="submit" id="emailSubmitButton"
+                    class="hidden px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm cursor-pointer">
+                Kirim Balasan & Selesaikan Tiket
+            </button>
 
-        <button type="submit" id="emailSubmitButton"
-                class="hidden px-6 py-3 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-sm font-bold shadow-sm">
-            Kirim Balasan & Selesaikan Tiket
-        </button>
+        </div>
 
     </form>
 
@@ -326,6 +331,7 @@
         tindakLanjutInput.value = mode;
         const isEmail = mode === 'email';
         const isFaqUpdate = mode === 'perbarui_faq_asal';
+        const isFaqBaru = mode === 'faq_baru';
 
         faqDetailsFields.classList.toggle('hidden', isEmail || isFaqUpdate);
         faqTagsField.classList.toggle('hidden', isEmail || isFaqUpdate);
@@ -345,13 +351,16 @@
             faqAnswerInput.value = faqAnswerInput.dataset.faqAsal || '';
         }
         document.querySelectorAll('.faq-draft-action').forEach(button => {
-            button.classList.toggle('hidden', isEmail || isFaqUpdate);
-        });
-        document.querySelectorAll('.faq-submit-action').forEach(button => {
-            button.classList.toggle('hidden', isEmail);
+            button.classList.toggle('hidden', !isFaqBaru);
         });
         document.querySelectorAll('.faq-publish-action').forEach(button => {
-            button.classList.toggle('hidden', isFaqUpdate);
+            button.classList.toggle('hidden', !isFaqBaru);
+        });
+        document.querySelectorAll('.faq-update-action').forEach(button => {
+            button.classList.toggle('hidden', !isFaqUpdate);
+        });
+        document.querySelectorAll('.faq-dataentry-action').forEach(button => {
+            button.classList.toggle('hidden', isEmail);
         });
         document.getElementById('emailSubmitButton').classList.toggle('hidden', !isEmail);
         document.getElementById('aksiJawaban').value = isFaqUpdate ? 'kirim' : 'draft';
