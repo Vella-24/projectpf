@@ -365,12 +365,34 @@
                                 && $item->data_entry_id == session('user.id'))
 
                                 @if (
-                                        $item->faqBaru &&
-                                        (int)$item->faqBaru->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI
+                                        (
+                                            $item->faqBaru &&
+                                            (int)$item->faqBaru->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI
+                                        ) || (
+                                            $item->jenis_tindak_lanjut === 'perbarui_faq_asal' &&
+                                            $item->pertanyaan &&
+                                            $item->pertanyaan->status_pembaruan === \App\Models\Pertanyaan::STATUS_PEMBARUAN_MENUNGGU
+                                        )
                                     )
                                     <span class="inline-flex items-center px-4 py-2.5 bg-amber-50 text-amber-700 rounded-xl text-xs font-bold">
                                         Menunggu Validasi
                                     </span>
+                                @elseif (
+                                        $item->jenis_tindak_lanjut === 'perbarui_faq_asal' &&
+                                        $item->pertanyaan &&
+                                        $item->pertanyaan->status_pembaruan === \App\Models\Pertanyaan::STATUS_PEMBARUAN_PERLU
+                                    )
+                                    @if (session('user.role') === 'data_entry' && $item->pertanyaan->canBeEditedForPolicyUpdateBy((int) session('user.id'), session('user.unit', 'umum')))
+                                        <a href="{{ route('pertanyaan.edit', $item->pertanyaan_id) }}"
+                                           class="inline-flex items-center gap-2 px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-sm">
+                                            <i class="fas fa-pen"></i>
+                                            <span>Perbaiki Usulan Pembaruan</span>
+                                        </a>
+                                    @else
+                                        <span class="inline-flex items-center px-4 py-2.5 bg-amber-50 text-amber-700 rounded-xl text-xs font-bold">
+                                            Menunggu Revisi Pembaruan
+                                        </span>
+                                    @endif
                                 @else
                                     <a href="{{ route($routePrefix . 'jawab', $item->id) }}"
                                        class="inline-flex items-center gap-2 px-5 py-2.5 bg-[#741228] hover:bg-[#5e0d1f] text-white rounded-xl text-xs font-bold shadow-sm">

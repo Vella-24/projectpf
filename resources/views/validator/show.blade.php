@@ -52,21 +52,17 @@
     $fakultasKode = $pertanyaan->fakultas ?? 'umum';
     $fakultasNama = $pertanyaan->nama_fakultas ?? 'Umum (Semua Mahasiswa)';
 
-    // Warna info-box berdasarkan cakupan
+    // Warna info-box berdasarkan cakupan (palet netral sederhana)
+    $boxBg    = 'bg-gray-50/80 border-gray-200';
+    $iconBg   = 'bg-white border border-gray-200 text-gray-500';
+    $titleCol = 'text-gray-900';
+    $descCol  = 'text-gray-500';
     if ($isUmum) {
-        $boxBg    = 'bg-blue-50 border-blue-200';
-        $iconBg   = 'bg-blue-100 text-blue-600';
-        $titleCol = 'text-blue-800';
-        $descCol  = 'text-blue-600';
-        $icon     = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 004 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
-        $desc     = 'Jawaban ini berlaku untuk seluruh mahasiswa UBAYA dari semua fakultas.';
+        $icon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 004 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+        $desc = 'Jawaban ini berlaku untuk seluruh mahasiswa UBAYA dari semua fakultas.';
     } else {
-        $boxBg    = 'bg-amber-50 border-amber-200';
-        $iconBg   = 'bg-amber-100 text-amber-600';
-        $titleCol = 'text-amber-800';
-        $descCol  = 'text-amber-700';
-        $icon     = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/></svg>';
-        $desc     = 'Jawaban ini bersifat khusus dan hanya relevan untuk mahasiswa ' . $fakultasNama . '. Pastikan isinya sesuai kebijakan fakultas tersebut.';
+        $icon = '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/></svg>';
+        $desc = 'Jawaban ini bersifat khusus dan hanya relevan untuk mahasiswa ' . $fakultasNama . '. Pastikan isinya sesuai kebijakan fakultas tersebut.';
     }
 @endphp
 
@@ -85,24 +81,20 @@
                     <span class="text-xs font-extrabold uppercase tracking-wider text-[#741228]">
                         {{ strtoupper($categoryName) }}
                     </span>
-                    <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border {{ $pertanyaan->badge_class }}">
+                    <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-gray-200 bg-gray-50 text-gray-700">
                         <span>Sasaran: {{ $pertanyaan->nama_fakultas }}</span>
                     </span>
                 </div>
                 @php
                     $showStatusColor = $isPembaruan
-                        ? 'text-purple-700 bg-purple-50 border-purple-200/60'
-                        : ($isPerluPembaruan
-                            ? 'text-orange-700 bg-orange-50 border-orange-200/60'
-                            : ($isRejectedInitial
-                                ? 'text-rose-700 bg-rose-50 border-rose-200/60'
-                                : ((int)$pertanyaan->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI ? 'text-amber-700 bg-amber-50 border-amber-200/60' : 'text-emerald-700 bg-emerald-50 border-emerald-200/60')));
+                        ? 'text-[#741228] bg-gray-100 border-gray-200'
+                        : 'text-gray-700 bg-gray-100 border-gray-200';
                     $showDotColor = $isPembaruan
-                        ? 'bg-purple-500'
+                        ? 'bg-[#741228]'
                         : ($isPerluPembaruan
-                            ? 'bg-orange-500'
+                            ? 'bg-amber-500'
                             : ($isRejectedInitial
-                                ? 'bg-rose-500'
+                                ? 'bg-gray-500'
                                 : ((int)$pertanyaan->status === \App\Models\Pertanyaan::MENUNGGU_VALIDASI ? 'bg-amber-500' : 'bg-emerald-500')));
                 @endphp
                 <span class="inline-flex items-center gap-1.5 text-xs font-semibold {{ $showStatusColor }} px-2.5 py-1 rounded-full border">
@@ -127,11 +119,11 @@
                     {!! $icon !!}
                 </div>
                 <div>
-                    <p class="text-xs font-extrabold uppercase tracking-wider {{ $titleCol }} mb-0.5">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-0.5">
                         Cakupan Sasaran
                     </p>
                     <p class="text-sm font-bold {{ $titleCol }}">
-                        {{ $isUmum ? '🌐 Umum — Semua Mahasiswa UBAYA' : '🏛️ Khusus ' . $fakultasNama }}
+                        {{ $isUmum ? 'Umum — Semua Mahasiswa UBAYA' : 'Khusus ' . $fakultasNama }}
                     </p>
                     <p class="text-xs mt-1 {{ $descCol }}">
                         {{ $desc }}
@@ -146,22 +138,25 @@
 
             @if($isPembaruan)
                 <!-- Banner Pembaruan Kebijakan Baru -->
-                <div class="mb-6 p-4 bg-purple-50 border border-purple-200 rounded-2xl text-xs space-y-2 text-purple-950 shadow-2xs">
-                    <div class="flex items-center justify-between">
-                        <span class="font-extrabold flex items-center gap-1.5 text-purple-900 text-sm">
-                            <svg class="w-4 h-4 text-purple-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <div class="mb-6 p-4 bg-gray-50 border border-gray-200 border-l-4 border-l-[#741228] rounded-xl text-xs space-y-2 text-gray-800">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <span class="font-bold flex items-center gap-1.5 text-gray-900 text-sm">
+                            <svg class="w-4 h-4 text-[#741228] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             Pengajuan Pembaruan Jawaban (Kebijakan Baru)
                         </span>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-200 text-purple-900">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white border border-gray-200 text-gray-700 shrink-0 whitespace-nowrap">
                             Menunggu Validasi
                         </span>
                     </div>
-                    <p class="text-xs text-purple-900 bg-white/70 p-2.5 rounded-xl border border-purple-100">
-                        Arahan perubahan: <strong>{{ $pertanyaan->catatan_pembaruan }}</strong>
+                    <p class="text-xs text-gray-700 bg-white p-2.5 rounded-lg border border-gray-200">
+                        Arahan perubahan: <strong class="text-gray-900">{{ $pertanyaan->catatan_pembaruan }}</strong>
                     </p>
-                    <div class="text-[11px] text-purple-700 flex items-center justify-between flex-wrap gap-2 pt-0.5">
-                        <span>Diminta oleh: <strong>{{ $pertanyaan->pembaruanDimintaOlehUser->name ?? 'Validator / Super Admin' }}</strong></span>
-                        <span class="text-emerald-700 font-bold">✓ Jawaban lama masih tayang di mahasiswa</span>
+                    <div class="text-[11px] text-gray-500 flex items-center justify-between flex-wrap gap-2 pt-0.5">
+                        <span>Diminta oleh: <strong class="text-gray-700">{{ $pertanyaan->pembaruanDimintaOlehUser->name ?? 'Validator / Super Admin' }}</strong></span>
+                        <span class="inline-flex items-center gap-1.5 text-gray-600 font-medium">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Jawaban lama masih tayang di mahasiswa
+                        </span>
                     </div>
                 </div>
             @endif
@@ -169,53 +164,53 @@
             <!-- Section: Jawaban & Perbandingan Revisi -->
             <div class="mb-6 space-y-4">
                 @if($isPembaruan)
-                    <div class="text-xs text-purple-800 bg-purple-50/70 border border-purple-200 rounded-xl px-4 py-2.5 flex items-center justify-between flex-wrap gap-2">
-                        <span>Disusun oleh: <strong>{{ $pertanyaan->pembaruanDiperbaruiOlehUser->name ?? $authorName }}</strong></span>
-                        <span class="font-semibold">Perbandingan Berdampingan (Side-by-Side)</span>
+                    <div class="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 flex items-center justify-between flex-wrap gap-2">
+                        <span>Disusun oleh: <strong class="text-gray-800">{{ $pertanyaan->pembaruanDiperbaruiOlehUser->name ?? $authorName }}</strong></span>
+                        <span class="font-medium text-gray-500">Perbandingan Berdampingan</span>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
                         <!-- Box Jawaban Lama Saat Ini (Kiri) -->
-                        <div class="flex flex-col bg-gray-50/80 p-4 rounded-2xl border border-gray-200">
+                        <div class="flex flex-col min-w-0 bg-gray-50 p-4 rounded-xl border border-gray-200">
                             <div class="flex items-center justify-between gap-2 mb-2.5">
                                 <h4 class="text-xs font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <svg class="w-3.5 h-3.5 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                     JAWABAN LAMA
                                 </h4>
-                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-gray-600 border border-gray-200">
                                     Sedang Tayang
                                 </span>
                             </div>
-                            <div class="text-sm leading-relaxed text-gray-700 bg-white p-3.5 rounded-xl border border-gray-200/80 whitespace-pre-line flex-1">
+                            <div class="text-sm leading-relaxed text-gray-700 bg-white p-3.5 rounded-lg border border-gray-200 whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0 flex-1">
                                 {{ $pertanyaan->isi_jawaban }}
                             </div>
                             @if($pertanyaan->tags && $pertanyaan->tags->count() > 0)
-                                <div class="mt-3 pt-2.5 border-t border-gray-200/70 flex flex-wrap gap-1.5">
+                                <div class="mt-3 pt-2.5 border-t border-gray-200 flex flex-wrap gap-1.5">
                                     @foreach($pertanyaan->tags as $t)
-                                        <span class="text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-semibold">#{{ $t->nama_tag }}</span>
+                                        <span class="text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-medium">#{{ $t->nama_tag }}</span>
                                     @endforeach
                                 </div>
                             @endif
                         </div>
 
                         <!-- Box Jawaban Baru yang Diajukan (Kanan) -->
-                        <div class="flex flex-col bg-purple-50/50 p-4 rounded-2xl border-2 border-purple-200">
+                        <div class="flex flex-col min-w-0 bg-white p-4 rounded-xl border border-[#741228]/30">
                             <div class="flex items-center justify-between gap-2 mb-2.5">
-                                <h4 class="text-xs font-bold text-purple-800 uppercase tracking-wider flex items-center gap-1.5">
+                                <h4 class="text-xs font-bold text-[#741228] uppercase tracking-wider flex items-center gap-1.5">
                                     <span>JAWABAN BARU</span>
                                 </h4>
-                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                                <span class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#741228]/5 text-[#741228] border border-[#741228]/20">
                                     Usulan Kebijakan Baru
                                 </span>
                             </div>
-                            <div class="text-sm leading-relaxed text-gray-900 bg-white p-3.5 rounded-xl border border-purple-200 whitespace-pre-line flex-1">
+                            <div class="text-sm leading-relaxed text-gray-900 bg-gray-50/50 p-3.5 rounded-lg border border-gray-200 whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0 flex-1">
                                 {{ $pertanyaan->draft_jawaban }}
                             </div>
                             @if(is_array($pertanyaan->draft_tags) && count($pertanyaan->draft_tags) > 0)
-                                <div class="mt-3 pt-2.5 border-t border-purple-200/70 flex flex-wrap items-center gap-1.5">
-                                    <span class="text-[10px] font-bold text-purple-700">Tag Usulan:</span>
+                                <div class="mt-3 pt-2.5 border-t border-gray-200 flex flex-wrap items-center gap-1.5">
+                                    <span class="text-[10px] font-semibold text-gray-500">Tag Usulan:</span>
                                     @foreach($pertanyaan->draft_tags as $tagNama)
-                                        <span class="text-[10px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 font-semibold">#{{ $tagNama }}</span>
+                                        <span class="text-[10px] px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 text-gray-700 font-medium">#{{ $tagNama }}</span>
                                     @endforeach
                                 </div>
                             @endif
@@ -224,59 +219,59 @@
                 @else
                     @if($hasRevisi)
                         <!-- Info Banner Jika Ada Revisi -->
-                        <div class="p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl text-xs flex items-start gap-2.5 text-amber-900">
-                            <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <div class="p-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs flex items-start gap-2.5 text-gray-700">
+                            <svg class="w-4 h-4 text-gray-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                             </svg>
                             <div>
-                                <span class="font-bold">Pertanyaan ini telah direvisi:</span>
-                                <span class="text-amber-800 ml-1">
-                                    Diedit oleh <strong>{{ $riwayatTerbaru->user->name ?? 'Kontributor' }}</strong> ({{ $riwayatTerbaru->created_at ? $riwayatTerbaru->created_at->isoFormat('D MMMM Y, HH:mm') : '-' }})
+                                <span class="font-bold text-gray-900">Pertanyaan ini telah direvisi:</span>
+                                <span class="text-gray-600 ml-1">
+                                    Diedit oleh <strong class="text-gray-800">{{ $riwayatTerbaru->user->name ?? 'Kontributor' }}</strong> ({{ $riwayatTerbaru->created_at ? $riwayatTerbaru->created_at->isoFormat('D MMMM Y, HH:mm') : '-' }})
                                 </span>
                             </div>
                         </div>
 
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
                             <!-- Box Jawaban Sebelumnya -->
-                            <div class="flex flex-col bg-rose-50/30 p-4 rounded-2xl border border-rose-200/80">
-                                <div class="flex items-center justify-between mb-2">
-                                    <h4 class="text-xs font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                            <div class="flex flex-col min-w-0 bg-gray-50 p-4 rounded-xl border border-gray-200">
+                                <div class="flex items-center justify-between gap-2 mb-2.5">
+                                    <h4 class="text-xs font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5">
+                                        <svg class="w-3.5 h-3.5 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                                         JAWABAN SEBELUMNYA
                                     </h4>
-                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                                    <span class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-gray-600 border border-gray-200">
                                         Sebelum Revisi
                                     </span>
                                 </div>
-                                <div class="text-sm leading-relaxed text-gray-600 bg-white p-3.5 rounded-xl border border-rose-100 whitespace-pre-line flex-1">
+                                <div class="text-sm leading-relaxed text-gray-700 bg-white p-3.5 rounded-lg border border-gray-200 whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0 flex-1">
                                     {{ $riwayatTerbaru->jawaban_lama }}
                                 </div>
                             </div>
 
                             <!-- Box Jawaban Baru -->
-                            <div class="flex flex-col bg-emerald-50/30 p-4 rounded-2xl border border-emerald-200/80">
-                                <div class="flex items-center justify-between mb-2">
-                                    <h4 class="text-xs font-bold text-emerald-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <div class="flex flex-col min-w-0 bg-white p-4 rounded-xl border border-[#741228]/30">
+                                <div class="flex items-center justify-between gap-2 mb-2.5">
+                                    <h4 class="text-xs font-bold text-[#741228] uppercase tracking-wider flex items-center gap-1.5">
                                         <span>JAWABAN BARU (HASIL REVISI)</span>
                                     </h4>
-                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <span class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#741228]/5 text-[#741228] border border-[#741228]/20">
                                         Versi Terbaru
                                     </span>
                                 </div>
-                                <div class="text-sm leading-relaxed text-gray-800 bg-white p-3.5 rounded-xl border border-emerald-100 whitespace-pre-line flex-1">
+                                <div class="text-sm leading-relaxed text-gray-900 bg-gray-50/50 p-3.5 rounded-lg border border-gray-200 whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0 flex-1">
                                     {{ $pertanyaan->isi_jawaban }}
                                 </div>
                             </div>
                         </div>
                     @else
                         <!-- Box Jawaban yang Diajukan -->
-                        <div>
+                        <div class="min-w-0">
                             <div class="flex items-center justify-between mb-2">
-                                <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                                <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
                                     <span>JAWABAN YANG DIAJUKAN</span>
                                 </h4>
                             </div>
-                            <div class="text-sm leading-relaxed text-gray-800 bg-gray-50/50 border-gray-100 p-4 rounded-xl border whitespace-pre-line">
+                            <div class="text-sm leading-relaxed text-gray-800 bg-gray-50/70 border-gray-200 p-4 rounded-lg border whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0">
                                 {{ $pertanyaan->isi_jawaban }}
                             </div>
                         </div>
@@ -300,7 +295,7 @@
                                         <span class="font-bold text-gray-800">Revisi #{{ $pertanyaan->riwayatJawaban->count() - $idx }} oleh {{ $r->user->name ?? 'User' }}</span>
                                         <span class="text-gray-400">{{ $r->created_at ? $r->created_at->isoFormat('D MMMM Y, HH:mm') : '-' }}</span>
                                     </div>
-                                    <div class="text-xs text-gray-600 bg-gray-50 p-2.5 rounded-lg whitespace-pre-line">
+                                    <div class="text-xs text-gray-600 bg-gray-50 p-2.5 rounded-lg whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0">
                                         <span class="font-semibold text-gray-500 block text-[10px] mb-0.5">Jawaban Baru:</span>
                                         {{ $r->jawaban_baru }}
                                     </div>
@@ -313,23 +308,23 @@
 
             @if($isMenungguDE)
                 <!-- Banner Menunggu Tindak Lanjut Data Entry -->
-                <div class="mt-6 p-5 rounded-2xl border {{ $isPerluPembaruan ? 'bg-orange-50 border-orange-200 text-orange-950' : 'bg-rose-50 border-rose-200 text-rose-950' }} space-y-2.5">
+                <div class="mt-6 p-5 rounded-xl border border-gray-200 border-l-4 border-l-gray-400 bg-gray-50 text-gray-800 space-y-2.5">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
-                        <h4 class="text-sm font-extrabold flex items-center gap-2">
-                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <h4 class="text-sm font-bold text-gray-900 flex items-center gap-2">
+                            <svg class="w-4 h-4 shrink-0 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             <span>{{ $isPerluPembaruan ? 'Menunggu Tindak Lanjut Data Entry (Pembaruan Kebijakan)' : 'Menunggu Revisi dari Data Entry' }}</span>
                         </h4>
-                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {{ $isPerluPembaruan ? 'bg-orange-200/80 text-orange-950' : 'bg-rose-200/80 text-rose-950' }}">
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-gray-200 text-gray-700 shrink-0 whitespace-nowrap">
                             {{ $deAssigneeText }}
                         </span>
                     </div>
-                    <p class="text-xs bg-white/80 p-3 rounded-xl border border-black/5">
+                    <p class="text-xs bg-white p-3 rounded-lg border border-gray-200 text-gray-700">
                         <span class="font-semibold">{{ $isPerluPembaruan ? 'Arahan perubahan:' : 'Catatan revisi Validator:' }}</span>
-                        <strong>{{ $isPerluPembaruan ? ($pertanyaan->catatan_pembaruan ?: '-') : ($pertanyaan->catatan_validator ?: '-') }}</strong>
+                        <strong class="text-gray-900">{{ $isPerluPembaruan ? ($pertanyaan->catatan_pembaruan ?: '-') : ($pertanyaan->catatan_validator ?: '-') }}</strong>
                     </p>
-                    <p class="text-[11px] font-medium">
+                    <p class="text-[11px] font-medium text-gray-600">
                         @if($isPerluPembaruan)
-                            ✓ Jawaban saat ini tetap tayang di halaman mahasiswa hingga Data Entry mengirimkan pembaruan untuk Anda tinjau kembali.
+                            Jawaban saat ini tetap tayang di halaman mahasiswa hingga Data Entry mengirimkan pembaruan untuk Anda tinjau kembali.
                         @else
                             Pertanyaan ini sedang diperbaiki oleh Data Entry dan akan otomatis kembali masuk ke filter <strong>Perlu Ditinjau</strong> setelah dikirimkan ulang.
                         @endif
@@ -342,7 +337,7 @@
                         <h4 class="text-sm font-bold text-gray-800">Ada Perubahan Kebijakan Baru?</h4>
                         <p class="text-xs text-gray-400">Instruksikan Data Entry untuk memperbarui jawaban FAQ yang sedang tayang ini.</p>
                     </div>
-                    <button type="button" onclick="openModalMintaPembaruan()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition cursor-pointer shadow-sm">
+                    <button type="button" onclick="openModalMintaPembaruan()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-[#741228] hover:bg-[#5e0d1f] text-white transition cursor-pointer shadow-sm">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                         <span>Minta Pembaruan</span>
                     </button>
@@ -353,7 +348,7 @@
                     <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl border border-gray-100 space-y-4">
                         <div class="flex items-center justify-between pb-3 border-b border-gray-100">
                             <div class="flex items-center gap-2.5">
-                                <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                                <div class="w-8 h-8 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                 </div>
                                 <h3 class="text-base font-extrabold text-gray-900">Minta Pembaruan Kebijakan</h3>
@@ -369,8 +364,8 @@
                                 <p class="text-[11px] text-gray-400 mb-2">Tuliskan instruksi atau poin kebijakan baru yang harus disesuaikan oleh Data Entry.</p>
                                 <textarea id="catatan_pembaruan" name="catatan_pembaruan" rows="4" required placeholder="Contoh: Perbarui jawaban sesuai SK Rektor No. 12/2026 mengenai perpanjangan masa pembayaran SPP..." class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-800 focus:bg-white focus:outline-none focus:border-[#741228] transition leading-relaxed"></textarea>
                             </div>
-                            <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 font-medium leading-relaxed">
-                                ⚠️ <strong>Informasi Alur:</strong> Notifikasi "Perlu Pembaruan" akan dikirimkan ke Data Entry dan tombol edit FAQ ini otomatis terbuka. Jawaban lama <u>tetap tayang</u> di halaman mahasiswa sampai jawaban baru Anda setujui.
+                            <div class="p-3 bg-gray-50 rounded-xl border border-gray-200 text-[11px] text-gray-700 font-medium leading-relaxed">
+                                <strong>Informasi Alur:</strong> Notifikasi "Perlu Pembaruan" akan dikirimkan ke Data Entry dan tombol edit FAQ ini otomatis terbuka. Jawaban lama <u>tetap tayang</u> di halaman mahasiswa sampai jawaban baru Anda setujui.
                             </div>
                             <div class="flex items-center justify-end gap-2 pt-2">
                                 <button type="button" onclick="closeModalMintaPembaruan()" class="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100">Batal</button>

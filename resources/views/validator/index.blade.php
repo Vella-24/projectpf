@@ -142,13 +142,21 @@
             <span class="font-semibold">{{ session('error') }}</span>
         </div>
     @endif
+    @if(session('warning'))
+        <div class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3.5 rounded-2xl text-xs sm:text-sm flex items-center gap-2.5 shadow-2xs mb-6">
+            <svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            </svg>
+            <span class="font-semibold">{{ session('warning') }}</span>
+        </div>
+    @endif
 
     @if($activeStatus === 'perlu_ditinjau' && isset($pendingBatches) && $pendingBatches->isNotEmpty())
         <!-- Panel Pengajuan Hasil Import Excel (Tampilan Berkelompok + ACC Semua) -->
-        <div class="bg-white rounded-2xl border border-emerald-200/80 shadow-sm p-4 sm:p-5 mb-6 space-y-4">
+        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 sm:p-5 mb-6 space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div class="flex items-start sm:items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <div class="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
@@ -176,7 +184,7 @@
                         @csrf
                         <input type="hidden" name="mode" value="all_imports">
                         <button type="submit"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm cursor-pointer whitespace-nowrap">
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#741228] hover:bg-[#5e0d1f] text-white text-xs font-bold transition shadow-sm cursor-pointer whitespace-nowrap">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                             </svg>
@@ -191,12 +199,12 @@
                     @php
                         $isBatchActive = (int)($selectedBatchId ?? 0) === (int)$batch->id;
                     @endphp
-                    <div class="rounded-xl border {{ $isBatchActive ? 'border-[#741228] bg-rose-50/30' : 'border-gray-100 bg-gray-50/70' }} p-3.5 space-y-3">
+                    <div class="rounded-xl border {{ $isBatchActive ? 'border-[#741228] bg-gray-50' : 'border-gray-200/80 bg-gray-50/70' }} p-3.5 space-y-3">
                         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
                             <div class="space-y-0.5">
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <span class="text-xs font-extrabold text-gray-900">📥 {{ $batch->nama_file }}</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                    <span class="text-xs font-extrabold text-gray-900">{{ $batch->nama_file }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white text-gray-700 border border-gray-200">
                                         {{ $batch->pending_count }} menunggu ACC
                                     </span>
                                     @if($isBatchActive)
@@ -319,7 +327,7 @@
                         </label>
 
                         <button type="submit" id="btnBulkSelected" disabled
-                                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white text-[11px] font-bold transition cursor-pointer">
+                                class="px-3 py-1.5 rounded-lg bg-[#741228] hover:bg-[#5e0d1f] disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white text-[11px] font-bold transition cursor-pointer">
                             ACC Terpilih
                         </button>
                     </form>
@@ -349,18 +357,18 @@
                             @endif
                             @php
                                 $pillColor = $item['is_pembaruan']
-                                    ? 'text-purple-700 bg-purple-50'
+                                    ? 'text-[#741228] bg-gray-100 border border-gray-200'
                                     : ($item['is_perlu_pembaruan']
-                                        ? 'text-orange-700 bg-orange-50'
+                                        ? 'text-gray-700 bg-gray-100 border border-gray-200'
                                         : ($item['is_rejected_initial']
-                                            ? 'text-rose-700 bg-rose-50'
-                                            : ((int)$item['status'] === 1 ? 'text-amber-700 bg-amber-50' : 'text-emerald-700 bg-emerald-50')));
+                                            ? 'text-gray-700 bg-gray-100 border border-gray-200'
+                                            : ((int)$item['status'] === 1 ? 'text-gray-700 bg-gray-100 border border-gray-200' : 'text-gray-700 bg-gray-100 border border-gray-200')));
                                 $dotColor = $item['is_pembaruan']
-                                    ? 'bg-purple-500'
+                                    ? 'bg-[#741228]'
                                     : ($item['is_perlu_pembaruan']
-                                        ? 'bg-orange-500'
+                                        ? 'bg-amber-500'
                                         : ($item['is_rejected_initial']
-                                            ? 'bg-rose-500'
+                                            ? 'bg-gray-500'
                                             : ((int)$item['status'] === 1 ? 'bg-amber-500' : 'bg-emerald-500')));
                             @endphp
                             <span class="inline-flex items-center gap-1.5 text-xs font-semibold {{ $pillColor }} px-2 py-0.5 rounded-md">
@@ -368,22 +376,20 @@
                                 {{ $item['status_label'] }}
                             </span>
                             @if($item['import_batch_name'])
-                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Dari file: {{ $item['import_batch_name'] }}">
-                                    📥 {{ \Illuminate\Support\Str::limit($item['import_batch_name'], 20) }}
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-50 text-gray-600 border border-gray-200" title="Dari file: {{ $item['import_batch_name'] }}">
+                                    Import: {{ \Illuminate\Support\Str::limit($item['import_batch_name'], 20) }}
                                 </span>
                             @endif
                             @if($item['is_pembaruan'])
-                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-50 text-gray-700 border border-gray-200">
                                     Kebijakan Baru
                                 </span>
                             @elseif($item['is_perlu_pembaruan'])
-                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-50 text-gray-700 border border-gray-200">
                                     Minta Pembaruan
                                 </span>
                             @elseif($item['has_revisi'] && !$item['is_rejected_initial'])
-                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-50 text-gray-700 border border-gray-200">
                                     Revisi
                                 </span>
                             @endif
@@ -403,12 +409,12 @@
                     <!-- Informasi Kolaborasi Validator / Progres Data Entry -->
                     <div class="mt-2">
                         @if ($item['is_menunggu_de'])
-                            <span class="inline-flex items-center gap-1 text-xs font-semibold {{ $item['is_perlu_pembaruan'] ? 'text-orange-700' : 'text-rose-700' }}">
-                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span class="inline-flex items-center gap-1 text-xs font-medium text-gray-600">
+                                <svg class="w-3.5 h-3.5 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                 <span>{{ $item['de_assignee_text'] }}</span>
                             </span>
                         @elseif ($item['validator_id'] == null)
-                            <span class="text-xs text-amber-600 font-semibold">
+                            <span class="text-xs text-gray-500 font-medium">
                                 Belum direview
                             </span>
 
@@ -429,8 +435,8 @@
 
                             </form>
                         @else
-                            <span class="text-xs text-blue-600 font-semibold">
-                                Sedang direview oleh {{ $item['validator_name'] ?? 'Validator' }}
+                            <span class="text-xs text-gray-600 font-medium">
+                                Sedang direview oleh <strong class="text-gray-800">{{ $item['validator_name'] ?? 'Validator' }}</strong>
                             </span>
                         @endif
                     </div>
@@ -481,18 +487,14 @@
                 </span>
                 @php
                     $firstBadgeClass = ($firstItem['is_pembaruan'] ?? false)
-                        ? 'text-purple-700 bg-purple-50 border-purple-200/60'
-                        : (($firstItem['is_perlu_pembaruan'] ?? false)
-                            ? 'text-orange-700 bg-orange-50 border-orange-200/60'
-                            : (($firstItem['is_rejected_initial'] ?? false)
-                                ? 'text-rose-700 bg-rose-50 border-rose-200/60'
-                                : ((int)$firstItem['status'] === 1 ? 'text-amber-700 bg-amber-50 border-amber-200/60' : 'text-emerald-700 bg-emerald-50 border-emerald-200/60')));
+                        ? 'text-[#741228] bg-gray-100 border-gray-200'
+                        : 'text-gray-700 bg-gray-100 border-gray-200';
                     $firstDotClass = ($firstItem['is_pembaruan'] ?? false)
-                        ? 'bg-purple-500'
+                        ? 'bg-[#741228]'
                         : (($firstItem['is_perlu_pembaruan'] ?? false)
-                            ? 'bg-orange-500'
+                            ? 'bg-amber-500'
                             : (($firstItem['is_rejected_initial'] ?? false)
-                                ? 'bg-rose-500'
+                                ? 'bg-gray-500'
                                 : ((int)$firstItem['status'] === 1 ? 'bg-amber-500' : 'bg-emerald-500')));
                 @endphp
                 <span id="detailStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-semibold {{ $firstBadgeClass }} px-2.5 py-1 rounded-full border">
@@ -512,8 +514,8 @@
             </p>
 
             <!-- Info Box: Cakupan Sasaran Fakultas -->
-            <div id="detailFakultasBox" class="mb-5 flex items-start gap-3 p-3.5 rounded-xl border {{ $firstItem['is_umum'] ? 'bg-blue-50 border-blue-200' : 'bg-amber-50 border-amber-200' }}">
-                <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 {{ $firstItem['is_umum'] ? 'bg-blue-100 text-blue-600' : 'bg-amber-100 text-amber-600' }}">
+            <div id="detailFakultasBox" class="mb-4 flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 bg-gray-50/80">
+                <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-white border border-gray-200 text-gray-500">
                     @if($firstItem['is_umum'])
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 004 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     @else
@@ -521,73 +523,77 @@
                     @endif
                 </div>
                 <div>
-                    <p class="text-[11px] font-extrabold uppercase tracking-wider {{ $firstItem['is_umum'] ? 'text-blue-700' : 'text-amber-700' }} mb-0.5">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-0.5">
                         Cakupan Sasaran
                     </p>
-                    <p id="detailFakultasLabel" class="text-xs font-bold {{ $firstItem['is_umum'] ? 'text-blue-800' : 'text-amber-800' }}">
-                        {{ $firstItem['is_umum'] ? '🌐 Umum — Semua Mahasiswa UBAYA' : '🏛️ Khusus ' . $firstItem['nama_fakultas'] }}
+                    <p id="detailFakultasLabel" class="text-xs font-bold text-gray-900">
+                        {{ $firstItem['is_umum'] ? 'Umum — Semua Mahasiswa UBAYA' : 'Khusus ' . $firstItem['nama_fakultas'] }}
                     </p>
-                    <p id="detailFakultasDesc" class="text-[11px] mt-0.5 {{ $firstItem['is_umum'] ? 'text-blue-600' : 'text-amber-700' }}">
+                    <p id="detailFakultasDesc" class="text-[11px] mt-0.5 text-gray-500">
                         {{ $firstItem['is_umum'] ? 'Berlaku untuk seluruh mahasiswa UBAYA dari semua fakultas.' : 'Pastikan isi jawaban sesuai kebijakan ' . $firstItem['nama_fakultas'] . '.' }}
                     </p>
                 </div>
             </div>
 
             <!-- Info Banner Jika Pembaruan Kebijakan Diajukan -->
-            <div id="detailPembaruanBanner" class="{{ ($firstItem['is_pembaruan'] ?? false) ? '' : 'hidden' }} p-4 bg-purple-50 border border-purple-200 rounded-2xl text-xs space-y-2 text-purple-950 mb-5 shadow-2xs">
-                <div class="flex items-center justify-between">
-                    <span class="font-extrabold flex items-center gap-1.5 text-purple-900 text-sm">
-                        <svg class="w-4 h-4 text-purple-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <div id="detailPembaruanBanner" class="{{ ($firstItem['is_pembaruan'] ?? false) ? '' : 'hidden' }} p-4 bg-gray-50 border border-gray-200 border-l-4 border-l-[#741228] rounded-xl text-xs space-y-2 text-gray-800 mb-4">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="font-bold flex items-center gap-1.5 text-gray-900 text-sm">
+                        <svg class="w-4 h-4 text-[#741228] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         Pembaruan Jawaban Kebijakan Baru Diajukan
                     </span>
-                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-200 text-purple-900">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white border border-gray-200 text-gray-700 shrink-0 whitespace-nowrap">
                         Menunggu Validasi
                     </span>
                 </div>
-                <p class="text-xs text-purple-900 bg-white/70 p-2.5 rounded-xl border border-purple-100">
-                    Arahan perubahan: <strong id="detailPembaruanCatatan">{{ $firstItem['catatan_pembaruan'] ?? '' }}</strong>
+                <p class="text-xs text-gray-700 bg-white p-2.5 rounded-lg border border-gray-200">
+                    Arahan perubahan: <strong id="detailPembaruanCatatan" class="text-gray-900">{{ $firstItem['catatan_pembaruan'] ?? '' }}</strong>
                 </p>
-                <div class="text-[11px] text-purple-700 flex items-center justify-between flex-wrap gap-2 pt-0.5">
-                    <span>Diminta oleh: <strong id="detailPembaruanOleh">{{ $firstItem['pembaruan_oleh'] ?? '' }}</strong></span>
-                    <span class="text-emerald-700 font-bold">✓ Jawaban lama masih tayang di mahasiswa</span>
+                <div class="text-[11px] text-gray-500 flex items-center justify-between flex-wrap gap-2 pt-0.5">
+                    <span>Diminta oleh: <strong id="detailPembaruanOleh" class="text-gray-700">{{ $firstItem['pembaruan_oleh'] ?? '' }}</strong></span>
+                    <span class="inline-flex items-center gap-1.5 text-gray-600 font-medium">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        Jawaban lama masih tayang di mahasiswa
+                    </span>
                 </div>
             </div>
 
             <!-- Info Banner Jika Tugas Sedang Menunggu Tindak Lanjut Data Entry -->
-            <div id="detailMenungguDEBanner" class="{{ ($firstItem['is_menunggu_de'] ?? false) ? '' : 'hidden' }} p-4 {{ ($firstItem['is_perlu_pembaruan'] ?? false) ? 'bg-orange-50 border-orange-200 text-orange-950' : 'bg-rose-50 border-rose-200 text-rose-950' }} border rounded-2xl text-xs space-y-2 mb-5 shadow-2xs">
+            <div id="detailMenungguDEBanner" class="{{ ($firstItem['is_menunggu_de'] ?? false) ? '' : 'hidden' }} p-4 bg-gray-50 border border-gray-200 border-l-4 border-l-gray-400 rounded-xl text-xs space-y-2 text-gray-800 mb-4">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <span id="detailMenungguDETitle" class="font-extrabold flex items-center gap-1.5 text-sm">
-                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <span id="detailMenungguDETitle" class="font-bold flex items-center gap-1.5 text-sm text-gray-900">
+                        <svg class="w-4 h-4 shrink-0 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         {{ ($firstItem['is_perlu_pembaruan'] ?? false) ? 'Menunggu Pembaruan Kebijakan dari Data Entry' : 'Menunggu Revisi dari Data Entry' }}
                     </span>
-                    <span id="detailMenungguDEAssignee" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold {{ ($firstItem['is_perlu_pembaruan'] ?? false) ? 'bg-orange-200/80 text-orange-950' : 'bg-rose-200/80 text-rose-950' }}">
+                    <span id="detailMenungguDEAssignee" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white border border-gray-200 text-gray-700 shrink-0 whitespace-nowrap">
                         {{ $firstItem['de_assignee_text'] ?? '' }}
                     </span>
                 </div>
-                <p class="text-xs bg-white/80 p-2.5 rounded-xl border border-black/5">
+                <p class="text-xs bg-white p-2.5 rounded-lg border border-gray-200 text-gray-700">
                     <span id="detailMenungguDECatanLabel" class="font-semibold">{{ ($firstItem['is_perlu_pembaruan'] ?? false) ? 'Arahan perubahan:' : 'Catatan revisi Validator:' }}</span>
-                    <strong id="detailMenungguDECatan">{{ ($firstItem['is_perlu_pembaruan'] ?? false) ? ($firstItem['catatan_pembaruan'] ?: '-') : ($firstItem['catatan'] ?: '-') }}</strong>
+                    <strong id="detailMenungguDECatan" class="text-gray-900">{{ ($firstItem['is_perlu_pembaruan'] ?? false) ? ($firstItem['catatan_pembaruan'] ?: '-') : ($firstItem['catatan'] ?: '-') }}</strong>
                 </p>
-                <p id="detailMenungguDELiveNote" class="{{ ($firstItem['is_perlu_pembaruan'] ?? false) ? '' : 'hidden' }} text-[11px] font-semibold text-emerald-700">
-                    ✓ Jawaban saat ini tetap tayang di halaman mahasiswa hingga Data Entry mengirimkan pembaruan &amp; Anda menyetujuinya.
+                <p id="detailMenungguDELiveNote" class="{{ ($firstItem['is_perlu_pembaruan'] ?? false) ? '' : 'hidden' }} text-[11px] font-medium text-gray-600 inline-flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span>Jawaban saat ini tetap tayang di halaman mahasiswa hingga Data Entry mengirimkan pembaruan &amp; Anda menyetujuinya.</span>
                 </p>
             </div>
 
             <!-- Informasi siapa yang mengambil review -->
-            <div id="detailValidatorInfo" class="mb-5 text-sm font-semibold"></div>
+            <div id="detailValidatorInfo" class="mb-4 text-xs sm:text-sm font-medium text-gray-600"></div>
 
             <!-- Section: Jawaban & Perbandingan Revisi (Berdampingan) -->
             <div class="mb-6 space-y-4">
                 <!-- Info Banner Jika Ada Revisi -->
-                <div id="detailRevisiBanner" class="{{ ($firstItem['has_revisi'] ?? false) && !($firstItem['is_pembaruan'] ?? false) ? '' : 'hidden' }} p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl text-xs flex items-start gap-2.5 text-amber-900">
-                    <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <div id="detailRevisiBanner" class="{{ ($firstItem['has_revisi'] ?? false) && !($firstItem['is_pembaruan'] ?? false) ? '' : 'hidden' }} p-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs flex items-start gap-2.5 text-gray-700">
+                    <svg class="w-4 h-4 text-gray-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                     </svg>
                     <div>
-                        <span class="font-bold">Pertanyaan ini memiliki revisi:</span>
-                        <span id="detailRevisiMeta" class="text-amber-800 ml-1">
+                        <span class="font-bold text-gray-900">Pertanyaan ini memiliki revisi:</span>
+                        <span id="detailRevisiMeta" class="text-gray-600 ml-1">
                             @if(!empty($firstItem['revisi_user']))
-                                Diedit oleh <strong>{{ $firstItem['revisi_user'] }}</strong> ({{ $firstItem['revisi_waktu'] }})
+                                Diedit oleh <strong class="text-gray-800">{{ $firstItem['revisi_user'] }}</strong> ({{ $firstItem['revisi_waktu'] }})
                             @endif
                         </span>
                     </div>
@@ -599,49 +605,49 @@
 
                 <div id="detailComparisonGrid" class="{{ $showSideBySide ? 'grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch' : 'space-y-4' }}">
                     <!-- Box Jawaban Sebelumnya / Jawaban Lama (Kiri) -->
-                    <div id="detailRevisiBox" class="{{ $showSideBySide ? 'flex flex-col p-4 rounded-2xl border' : 'hidden' }} {{ ($firstItem['is_pembaruan'] ?? false) ? 'bg-gray-50/80 border-gray-200' : 'bg-rose-50/30 border-rose-200/80' }}">
-                        <div class="flex items-center justify-between gap-2 mb-2">
-                            <h4 class="text-xs font-bold {{ ($firstItem['is_pembaruan'] ?? false) ? 'text-gray-600' : 'text-rose-700' }} uppercase tracking-wider flex items-center gap-1.5">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <div id="detailRevisiBox" class="{{ $showSideBySide ? 'flex flex-col min-w-0 p-4 rounded-xl border bg-gray-50 border-gray-200' : 'hidden' }}">
+                        <div class="flex items-center justify-between gap-2 mb-2.5">
+                            <h4 class="text-xs font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5">
+                                <svg class="w-3.5 h-3.5 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                 {{ ($firstItem['is_pembaruan'] ?? false) ? 'JAWABAN LAMA (TAYANG)' : 'JAWABAN SEBELUMNYA' }}
                             </h4>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ ($firstItem['is_pembaruan'] ?? false) ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200' }}">
+                            <span class="shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-gray-600 border border-gray-200">
                                 {{ ($firstItem['is_pembaruan'] ?? false) ? 'Sedang Tayang' : 'Sebelum Revisi' }}
                             </span>
                         </div>
-                        <div id="detailJawabanLama" class="text-sm leading-relaxed text-gray-700 bg-white p-3.5 rounded-xl border border-gray-200/80 whitespace-pre-line flex-1">
+                        <div id="detailJawabanLama" class="text-sm leading-relaxed text-gray-700 bg-white p-3.5 rounded-lg border border-gray-200 whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0 flex-1">
                             {{ ($firstItem['is_pembaruan'] ?? false) ? ($firstItem['jawaban'] ?? '') : ($firstItem['jawaban_lama'] ?? '') }}
                         </div>
                         <div id="detailExistingTags" class="mt-2.5 flex flex-wrap gap-1 {{ ($firstItem['is_pembaruan'] ?? false) && count($firstItem['existing_tags'] ?? []) > 0 ? '' : 'hidden' }}">
                             @foreach(($firstItem['existing_tags'] ?? []) as $t)
-                                <span class="text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-semibold">#{{ $t }}</span>
+                                <span class="text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-medium">#{{ $t }}</span>
                             @endforeach
                         </div>
                     </div>
 
                     <!-- Box Jawaban Baru / Yang Diajukan (Kanan) -->
-                    <div id="detailJawabanBaruWrap" class="{{ $showSideBySide ? 'flex flex-col p-4 rounded-2xl border-2' : '' }} {{ ($firstItem['is_pembaruan'] ?? false) ? 'bg-purple-50/50 border-purple-200' : (($firstItem['has_revisi'] ?? false) ? 'bg-emerald-50/30 border-emerald-200/80' : '') }}">
-                        <div class="flex items-center justify-between gap-2 mb-2">
-                            <h4 id="detailJudulJawaban" class="text-xs font-bold {{ ($firstItem['is_pembaruan'] ?? false) ? 'text-purple-800' : (($firstItem['has_revisi'] ?? false) ? 'text-emerald-700' : 'text-gray-400') }} uppercase tracking-wider flex items-center gap-1.5">
+                    <div id="detailJawabanBaruWrap" class="{{ $showSideBySide ? 'flex flex-col min-w-0 p-4 rounded-xl border border-[#741228]/30 bg-white' : 'min-w-0' }}">
+                        <div class="flex items-center justify-between gap-2 mb-2.5">
+                            <h4 id="detailJudulJawaban" class="text-xs font-bold {{ ($firstItem['is_pembaruan'] ?? false) || ($firstItem['has_revisi'] ?? false) ? 'text-[#741228]' : 'text-gray-500' }} uppercase tracking-wider flex items-center gap-1.5">
                                 <span id="detailJudulJawabanText">{{ ($firstItem['is_pembaruan'] ?? false) ? 'JAWABAN BARU (USULAN)' : (($firstItem['is_perlu_pembaruan'] ?? false) ? 'JAWABAN SAAT INI (SEDANG TAYANG)' : (($firstItem['is_rejected_initial'] ?? false) ? 'JAWABAN SAAT INI (PERLU REVISI)' : (($firstItem['has_revisi'] ?? false) ? 'JAWABAN BARU (HASIL REVISI)' : 'JAWABAN YANG DIAJUKAN'))) }}</span>
                             </h4>
-                            <span id="detailBadgeJawabanBaru" class="{{ $showSideBySide ? '' : 'hidden' }} text-[10px] font-bold px-2 py-0.5 rounded-full {{ ($firstItem['is_pembaruan'] ?? false) ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
+                            <span id="detailBadgeJawabanBaru" class="{{ $showSideBySide ? '' : 'hidden' }} shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#741228]/5 text-[#741228] border border-[#741228]/20">
                                 {{ ($firstItem['is_pembaruan'] ?? false) ? 'Diajukan Baru' : 'Versi Terbaru' }}
                             </span>
                         </div>
-                        <div id="detailJawaban" class="text-sm leading-relaxed text-gray-800 {{ $showSideBySide ? 'bg-white border-purple-200/80 p-3.5 flex-1' : 'bg-gray-50/50 border-gray-100 p-4' }} rounded-xl border whitespace-pre-line">
+                        <div id="detailJawaban" class="text-sm leading-relaxed text-gray-900 {{ $showSideBySide ? 'bg-gray-50/50 border-gray-200 p-3.5 flex-1' : 'bg-gray-50/70 border-gray-200 p-4' }} rounded-lg border whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0">
                             {{ ($firstItem['is_pembaruan'] ?? false) ? ($firstItem['draft_jawaban'] ?? '') : $firstItem['jawaban'] }}
                         </div>
                         <div id="detailDraftTags" class="mt-2.5 flex flex-wrap items-center gap-1 {{ (($firstItem['is_pembaruan'] ?? false) && is_array($firstItem['draft_tags'] ?? null) && count($firstItem['draft_tags']) > 0) || (!($firstItem['is_pembaruan'] ?? false) && count($firstItem['existing_tags'] ?? []) > 0) ? '' : 'hidden' }}">
                             @if($firstItem['is_pembaruan'] ?? false)
-                                <span class="text-[10px] font-bold text-purple-700">Tag Usulan:</span>
+                                <span class="text-[10px] font-semibold text-gray-500">Tag Usulan:</span>
                                 @foreach(($firstItem['draft_tags'] ?? []) as $dt)
-                                    <span class="text-[10px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 font-semibold">#{{ $dt }}</span>
+                                    <span class="text-[10px] px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 text-gray-700 font-medium">#{{ $dt }}</span>
                                 @endforeach
                             @else
-                                <span class="text-[10px] font-bold text-gray-500">Kata Kunci:</span>
+                                <span class="text-[10px] font-semibold text-gray-500">Kata Kunci:</span>
                                 @foreach(($firstItem['existing_tags'] ?? []) as $et)
-                                    <span class="text-[10px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-semibold">#{{ $et }}</span>
+                                    <span class="text-[10px] px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 text-gray-700 font-medium">#{{ $et }}</span>
                                 @endforeach
                             @endif
                         </div>
@@ -744,23 +750,23 @@
         if (fakultasBox && fakultasLabel && fakultasDesc) {
             const isUmum = item.is_umum;
 
-            // Update warna box
-            fakultasBox.className = `mb-5 flex items-start gap-3 p-3.5 rounded-xl border ${isUmum ? 'bg-blue-50 border-blue-200' : 'bg-amber-50 border-amber-200'}`;
+            // Update warna box (palet netral sederhana)
+            fakultasBox.className = 'mb-4 flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 bg-gray-50/80';
 
             // Update icon container
             const iconDiv = fakultasBox.querySelector('div:first-child');
             if (iconDiv) {
-                iconDiv.className = `w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isUmum ? 'bg-blue-100 text-blue-600' : 'bg-amber-100 text-amber-600'}`;
+                iconDiv.className = 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-white border border-gray-200 text-gray-500';
             }
 
             // Update label text dan warna
-            fakultasLabel.className = `text-xs font-bold ${isUmum ? 'text-blue-800' : 'text-amber-800'}`;
+            fakultasLabel.className = 'text-xs font-bold text-gray-900';
             fakultasLabel.textContent = isUmum
-                ? '🌐 Umum — Semua Mahasiswa UBAYA'
-                : '🏛️ Khusus ' + item.nama_fakultas;
+                ? 'Umum — Semua Mahasiswa UBAYA'
+                : 'Khusus ' + item.nama_fakultas;
 
             // Update desc text dan warna
-            fakultasDesc.className = `text-[11px] mt-0.5 ${isUmum ? 'text-blue-600' : 'text-amber-700'}`;
+            fakultasDesc.className = 'text-[11px] mt-0.5 text-gray-500';
             fakultasDesc.textContent = isUmum
                 ? 'Berlaku untuk seluruh mahasiswa UBAYA dari semua fakultas.'
                 : 'Pastikan isi jawaban sesuai kebijakan ' + item.nama_fakultas + '.';
@@ -806,13 +812,13 @@
         if (menungguDEBanner) {
             if (item.is_menunggu_de) {
                 menungguDEBanner.classList.remove('hidden');
-                menungguDEBanner.className = `p-4 ${item.is_perlu_pembaruan ? 'bg-orange-50 border-orange-200 text-orange-950' : 'bg-rose-50 border-rose-200 text-rose-950'} border rounded-2xl text-xs space-y-2 mb-5 shadow-2xs`;
+                menungguDEBanner.className = 'p-4 bg-gray-50 border border-gray-200 border-l-4 border-l-gray-400 rounded-xl text-xs space-y-2 text-gray-800 mb-4';
                 if (menungguDETitle) {
-                    menungguDETitle.innerHTML = `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> ${item.is_perlu_pembaruan ? 'Menunggu Pembaruan Kebijakan dari Data Entry' : 'Menunggu Revisi dari Data Entry'}`;
+                    menungguDETitle.innerHTML = `<svg class="w-4 h-4 shrink-0 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> ${item.is_perlu_pembaruan ? 'Menunggu Pembaruan Kebijakan dari Data Entry' : 'Menunggu Revisi dari Data Entry'}`;
                 }
                 if (menungguDEAssignee) {
                     menungguDEAssignee.textContent = item.de_assignee_text || 'Menunggu Data Entry Unit';
-                    menungguDEAssignee.className = `px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${item.is_perlu_pembaruan ? 'bg-orange-200/80 text-orange-950' : 'bg-rose-200/80 text-rose-950'}`;
+                    menungguDEAssignee.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white border border-gray-200 text-gray-700 shrink-0 whitespace-nowrap';
                 }
                 if (menungguDECatanLabel) {
                     menungguDECatanLabel.textContent = item.is_perlu_pembaruan ? 'Arahan perubahan:' : 'Catatan revisi Validator:';
@@ -859,95 +865,95 @@
             if (revisiBanner) revisiBanner.classList.add('hidden');
             if (revisiBox) {
                 revisiBox.classList.remove('hidden');
-                revisiBox.className = 'flex flex-col p-4 rounded-2xl border bg-gray-50/80 border-gray-200';
+                revisiBox.className = 'flex flex-col min-w-0 p-4 rounded-xl border bg-gray-50 border-gray-200';
             }
-            if (jawabanBaruWrap) jawabanBaruWrap.className = 'flex flex-col p-4 rounded-2xl border-2 bg-purple-50/50 border-purple-200';
+            if (jawabanBaruWrap) jawabanBaruWrap.className = 'flex flex-col min-w-0 p-4 rounded-xl border border-[#741228]/30 bg-white';
             if (elJawabanLama) elJawabanLama.textContent = item.jawaban;
 
             renderTagChips(elExistingTags, item.existing_tags, {
-                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-semibold',
+                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-white border border-gray-200 text-gray-600 font-medium',
             });
             renderTagChips(elDraftTags, item.draft_tags, {
                 labelText: 'Tag Usulan:',
-                labelClass: 'text-[10px] font-bold text-purple-700',
-                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 font-semibold',
+                labelClass: 'text-[10px] font-semibold text-gray-500',
+                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 text-gray-700 font-medium',
             });
 
             const titleLama = revisiBox?.querySelector('h4');
             if (titleLama) {
                 titleLama.className = 'text-xs font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5';
-                titleLama.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> JAWABAN LAMA (TAYANG)';
+                titleLama.innerHTML = '<svg class="w-3.5 h-3.5 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> JAWABAN LAMA (TAYANG)';
             }
             const badgeLama = revisiBox?.querySelector('span');
             if (badgeLama) {
                 badgeLama.textContent = 'Sedang Tayang';
-                badgeLama.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+                badgeLama.className = 'shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-gray-600 border border-gray-200';
             }
 
-            if (elJudulJawaban) elJudulJawaban.className = "text-xs font-bold text-purple-800 uppercase tracking-wider flex items-center gap-1.5";
+            if (elJudulJawaban) elJudulJawaban.className = "text-xs font-bold text-[#741228] uppercase tracking-wider flex items-center gap-1.5";
             if (elJudulJawabanText) elJudulJawabanText.textContent = "JAWABAN BARU (USULAN)";
             if (elBadgeJawabanBaru) {
                 elBadgeJawabanBaru.classList.remove('hidden');
                 elBadgeJawabanBaru.textContent = "Diajukan Baru";
-                elBadgeJawabanBaru.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200';
+                elBadgeJawabanBaru.className = 'shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#741228]/5 text-[#741228] border border-[#741228]/20';
             }
             if (elJawaban) {
                 elJawaban.textContent = item.draft_jawaban || item.jawaban;
-                elJawaban.className = "text-sm leading-relaxed text-gray-900 bg-white border-purple-200 p-3.5 rounded-xl border whitespace-pre-line flex-1";
+                elJawaban.className = "text-sm leading-relaxed text-gray-900 bg-gray-50/50 border-gray-200 p-3.5 rounded-lg border whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0 flex-1";
             }
         } else if (item.has_revisi && item.jawaban_lama) {
             if (pembaruanBanner) pembaruanBanner.classList.add('hidden');
             if (comparisonGrid) comparisonGrid.className = 'grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch';
             if (revisiBanner) revisiBanner.classList.remove('hidden');
-            if (revisiMeta) revisiMeta.innerHTML = `Diedit oleh <strong>${item.revisi_user || 'Kontributor'}</strong> (${item.revisi_waktu || '-'})`;
+            if (revisiMeta) revisiMeta.innerHTML = `Diedit oleh <strong class="text-gray-800">${item.revisi_user || 'Kontributor'}</strong> (${item.revisi_waktu || '-'})`;
             if (revisiBox) {
                 revisiBox.classList.remove('hidden');
-                revisiBox.className = 'flex flex-col p-4 rounded-2xl border bg-rose-50/30 border-rose-200/80';
+                revisiBox.className = 'flex flex-col min-w-0 p-4 rounded-xl border bg-gray-50 border-gray-200';
             }
-            if (jawabanBaruWrap) jawabanBaruWrap.className = 'flex flex-col p-4 rounded-2xl border bg-emerald-50/30 border-emerald-200/80';
+            if (jawabanBaruWrap) jawabanBaruWrap.className = 'flex flex-col min-w-0 p-4 rounded-xl border border-[#741228]/30 bg-white';
             if (elJawabanLama) elJawabanLama.textContent = item.jawaban_lama;
             if (elExistingTags) elExistingTags.classList.add('hidden');
             renderTagChips(elDraftTags, item.existing_tags, {
                 labelText: 'Kata Kunci:',
-                labelClass: 'text-[10px] font-bold text-gray-500',
-                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-semibold',
+                labelClass: 'text-[10px] font-semibold text-gray-500',
+                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 text-gray-700 font-medium',
             });
 
             const titleLama = revisiBox?.querySelector('h4');
             if (titleLama) {
-                titleLama.className = 'text-xs font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5';
-                titleLama.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg> JAWABAN SEBELUMNYA';
+                titleLama.className = 'text-xs font-bold text-gray-600 uppercase tracking-wider flex items-center gap-1.5';
+                titleLama.innerHTML = '<svg class="w-3.5 h-3.5 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg> JAWABAN SEBELUMNYA';
             }
             const badgeLama = revisiBox?.querySelector('span');
             if (badgeLama) {
                 badgeLama.textContent = 'Sebelum Revisi';
-                badgeLama.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
+                badgeLama.className = 'shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-gray-600 border border-gray-200';
             }
 
-            if (elJudulJawaban) elJudulJawaban.className = "text-xs font-bold text-emerald-700 uppercase tracking-wider flex items-center gap-1.5";
+            if (elJudulJawaban) elJudulJawaban.className = "text-xs font-bold text-[#741228] uppercase tracking-wider flex items-center gap-1.5";
             if (elJudulJawabanText) elJudulJawabanText.textContent = "JAWABAN BARU (HASIL REVISI)";
             if (elBadgeJawabanBaru) {
                 elBadgeJawabanBaru.classList.remove('hidden');
                 elBadgeJawabanBaru.textContent = "Versi Terbaru";
-                elBadgeJawabanBaru.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+                elBadgeJawabanBaru.className = 'shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#741228]/5 text-[#741228] border border-[#741228]/20';
             }
             if (elJawaban) {
                 elJawaban.textContent = item.jawaban;
-                elJawaban.className = "text-sm leading-relaxed text-gray-800 bg-white border-emerald-100 p-3.5 rounded-xl border whitespace-pre-line flex-1";
+                elJawaban.className = "text-sm leading-relaxed text-gray-900 bg-gray-50/50 border-gray-200 p-3.5 rounded-lg border whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0 flex-1";
             }
         } else {
             if (pembaruanBanner) pembaruanBanner.classList.add('hidden');
             if (comparisonGrid) comparisonGrid.className = 'space-y-4';
             if (revisiBanner) revisiBanner.classList.add('hidden');
             if (revisiBox) revisiBox.classList.add('hidden');
-            if (jawabanBaruWrap) jawabanBaruWrap.className = '';
+            if (jawabanBaruWrap) jawabanBaruWrap.className = 'min-w-0';
             if (elExistingTags) elExistingTags.classList.add('hidden');
             renderTagChips(elDraftTags, item.existing_tags, {
                 labelText: 'Kata Kunci:',
-                labelClass: 'text-[10px] font-bold text-gray-500',
-                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-semibold',
+                labelClass: 'text-[10px] font-semibold text-gray-500',
+                chipClass: 'text-[10px] px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 text-gray-700 font-medium',
             });
-            if (elJudulJawaban) elJudulJawaban.className = "text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5";
+            if (elJudulJawaban) elJudulJawaban.className = "text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5";
             if (elJudulJawabanText) {
                 elJudulJawabanText.textContent = item.is_perlu_pembaruan
                     ? "JAWABAN SAAT INI (SEDANG TAYANG)"
@@ -956,7 +962,7 @@
             if (elBadgeJawabanBaru) elBadgeJawabanBaru.classList.add('hidden');
             if (elJawaban) {
                 elJawaban.textContent = item.jawaban;
-                elJawaban.className = "text-sm leading-relaxed text-gray-700 bg-gray-50/50 border-gray-100 p-4 rounded-xl border whitespace-pre-line";
+                elJawaban.className = "text-sm leading-relaxed text-gray-800 bg-gray-50/70 border-gray-200 p-4 rounded-lg border whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0";
             }
         }
 
@@ -978,32 +984,30 @@
         if (validatorInfo) {
             if (item.is_menunggu_de) {
                 validatorInfo.textContent = item.de_assignee_text || 'Tugas ini sedang ditindaklanjuti oleh Data Entry.';
-                validatorInfo.className = item.is_perlu_pembaruan
-                    ? 'mb-5 text-sm font-semibold text-orange-700'
-                    : 'mb-5 text-sm font-semibold text-rose-700';
+                validatorInfo.className = 'mb-4 text-xs sm:text-sm font-medium text-gray-600';
             } else if (item.is_pembaruan) {
                 if (bolehReview) {
                     validatorInfo.textContent = 'Kamu sedang mereview pengajuan pembaruan kebijakan ini.';
-                    validatorInfo.className = 'mb-5 text-sm font-semibold text-purple-700';
+                    validatorInfo.className = 'mb-4 text-xs sm:text-sm font-semibold text-[#741228]';
                 } else if (item.validator_id != null) {
                     validatorInfo.textContent = 'Sedang direview oleh ' + (item.validator_name || 'Validator');
-                    validatorInfo.className = 'mb-5 text-sm font-semibold text-blue-600';
+                    validatorInfo.className = 'mb-4 text-xs sm:text-sm font-medium text-gray-600';
                 } else {
                     validatorInfo.textContent = 'Pengajuan pembaruan kebijakan baru. Klik Ambil untuk Direview terlebih dahulu.';
-                    validatorInfo.className = 'mb-5 text-sm font-semibold text-amber-600';
+                    validatorInfo.className = 'mb-4 text-xs sm:text-sm font-medium text-gray-600';
                 }
             } else if (Number(item.status) !== 1) {
                 validatorInfo.textContent = 'FAQ ini sudah selesai divalidasi.';
-                validatorInfo.className = 'mb-5 text-sm font-semibold text-gray-500';
+                validatorInfo.className = 'mb-4 text-xs sm:text-sm font-medium text-gray-500';
             } else if (bolehReview) {
                 validatorInfo.textContent = 'Kamu sedang mereview pertanyaan ini.';
-                validatorInfo.className = 'mb-5 text-sm font-semibold text-emerald-600';
+                validatorInfo.className = 'mb-4 text-xs sm:text-sm font-semibold text-[#741228]';
             } else if (item.validator_id != null) {
                 validatorInfo.textContent = 'Sedang direview oleh ' + (item.validator_name || 'Validator');
-                validatorInfo.className = 'mb-5 text-sm font-semibold text-blue-600';
+                validatorInfo.className = 'mb-4 text-xs sm:text-sm font-medium text-gray-600';
             } else {
                 validatorInfo.textContent = 'Belum ada Validator yang mengambil review. Klik Ambil untuk Direview terlebih dahulu.';
-                validatorInfo.className = 'mb-5 text-sm font-semibold text-amber-600';
+                validatorInfo.className = 'mb-4 text-xs sm:text-sm font-medium text-gray-600';
             }
         }
 
@@ -1012,19 +1016,19 @@
         const dot = document.getElementById('detailStatusDot');
         if (badge && dot) {
             if (item.is_pembaruan) {
-                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200/60";
-                dot.className = "w-1.5 h-1.5 rounded-full bg-purple-500";
+                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-[#741228] bg-gray-100 px-2.5 py-1 rounded-full border border-gray-200";
+                dot.className = "w-1.5 h-1.5 rounded-full bg-[#741228]";
             } else if (item.is_perlu_pembaruan) {
-                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-orange-700 bg-orange-50 px-2.5 py-1 rounded-full border border-orange-200/60";
-                dot.className = "w-1.5 h-1.5 rounded-full bg-orange-500";
+                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 bg-gray-100 px-2.5 py-1 rounded-full border border-gray-200";
+                dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500";
             } else if (item.is_rejected_initial || Number(item.status) === 3) {
-                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-full border border-rose-200/60";
-                dot.className = "w-1.5 h-1.5 rounded-full bg-rose-500";
+                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 bg-gray-100 px-2.5 py-1 rounded-full border border-gray-200";
+                dot.className = "w-1.5 h-1.5 rounded-full bg-gray-500";
             } else if (Number(item.status) === 1) {
-                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200/60";
+                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 bg-gray-100 px-2.5 py-1 rounded-full border border-gray-200";
                 dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500";
             } else if (Number(item.status) === 2) {
-                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60";
+                badge.className = "inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 bg-gray-100 px-2.5 py-1 rounded-full border border-gray-200";
                 dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
             }
         }

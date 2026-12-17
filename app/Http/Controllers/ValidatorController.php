@@ -7,6 +7,7 @@ use App\Models\Kategori;
 use App\Models\Pertanyaan;
 use App\Models\RiwayatJawaban;
 use App\Services\PembaruanKebijakanService;
+use App\Services\TiketMahasiswaNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -267,7 +268,12 @@ class ValidatorController extends Controller
     /**
      * Memperbarui status validasi (Disetujui / Ditolak) beserta catatan.
      */
-    public function updateStatus(Request $request, $id, PembaruanKebijakanService $service)
+    public function updateStatus(
+        Request $request,
+        $id,
+        PembaruanKebijakanService $service,
+        TiketMahasiswaNotificationService $tiketService
+    )
     {
         $userUnit = session('user.unit', 'umum');
         $validatorId = (int) session('user.id');
@@ -297,7 +303,7 @@ class ValidatorController extends Controller
             'catatan_validator.required' => 'Catatan penolakan wajib diisi agar Data Entry mengetahui perbaikan yang diperlukan.',
         ]);
 
-        $outcome = DB::transaction(function () use ($id, $userUnit, $validatorId, $validated, $service) {
+        $outcome = DB::transaction(function () use ($id, $userUnit, $validatorId, $validated, $service, $tiketService) {
             $pertanyaan = Pertanyaan::where('fakultas', $userUnit)
                 ->lockForUpdate()
                 ->findOrFail($id);
@@ -353,7 +359,13 @@ class ValidatorController extends Controller
                         route('pertanyaan.show', $pertanyaan->id)
                     );
 
-                    return ['status' => 'policy_approved', 'pertanyaan' => $pertanyaan];
+                    $completedTickets = $tiketService->selesaikanTiketUntukPerbaruiFaqAsal($pertanyaan->fresh());
+
+                    return [
+                        'status' => 'policy_approved',
+                        'pertanyaan' => $pertanyaan,
+                        'completed_tickets' => $completedTickets,
+                    ];
                 }
 
                 // Ditolak: jawaban lama tetap tayang, draft dipertahankan untuk diperbaiki ulang
@@ -404,24 +416,35 @@ class ValidatorController extends Controller
 
             $pertanyaan->update($updateNormal);
 
+            $completedTickets = collect();
             if ((int) $validated['status'] === Pertanyaan::DISETUJUI) {
-                \App\Models\PertanyaanLanjutan::where('faq_baru_id', $pertanyaan->id)
-                    ->where('status', 1)
-                    ->update(['status' => 2]);
+                $completedTickets = $tiketService->selesaikanTiketUntukFaqBaru($pertanyaan->fresh());
             }
 
-            return ['status' => 'normal_done', 'pertanyaan' => $pertanyaan];
+            return [
+                'status' => 'normal_done',
+                'pertanyaan' => $pertanyaan,
+                'completed_tickets' => $completedTickets,
+            ];
         });
 
         if ($outcome['status'] === 'unauthorized') {
             return back()->with('error', 'Kamu tidak memiliki akses untuk memvalidasi pertanyaan ini.');
         }
 
+        $emailFeedback = ['sukses_suffix' => '', 'warning' => null];
+        if (!empty($outcome['completed_tickets']) && $outcome['completed_tickets']->isNotEmpty()) {
+            $emailResult = $tiketService->kirimEmailJawabanMahasiswa($outcome['completed_tickets']);
+            $emailFeedback = $tiketService->formatFlashFeedback($emailResult);
+        }
+
         $redirectStatus = $request->input('redirect_status', 'perlu_ditinjau');
 
         if ($outcome['status'] === 'policy_approved') {
-            return redirect()->route('validator.index', ['status' => $redirectStatus])
-                ->with('sukses', 'Pembaruan jawaban berhasil disetujui! Jawaban lama tersimpan di riwayat arsip, jawaban baru langsung tayang, dan pertanyaan kembali terkunci.');
+            $redirect = redirect()->route('validator.index', ['status' => $redirectStatus])
+                ->with('sukses', 'Pembaruan jawaban berhasil disetujui! Jawaban lama tersimpan di riwayat arsip, jawaban baru langsung tayang, dan pertanyaan kembali terkunci.' . $emailFeedback['sukses_suffix']);
+
+            return $emailFeedback['warning'] ? $redirect->with('warning', $emailFeedback['warning']) : $redirect;
         }
 
         if ($outcome['status'] === 'policy_rejected') {
@@ -430,7 +453,10 @@ class ValidatorController extends Controller
         }
 
         $statusText = (int) $validated['status'] === Pertanyaan::DISETUJUI ? 'disetujui' : 'ditolak';
-        return redirect()->route('validator.index', ['status' => $redirectStatus])->with('sukses', "Pertanyaan berhasil {$statusText}!");
+        $redirect = redirect()->route('validator.index', ['status' => $redirectStatus])
+            ->with('sukses', "Pertanyaan berhasil {$statusText}!" . $emailFeedback['sukses_suffix']);
+
+        return $emailFeedback['warning'] ? $redirect->with('warning', $emailFeedback['warning']) : $redirect;
     }
 
     public function ambilReview(Request $request, $id)
@@ -498,7 +524,11 @@ class ValidatorController extends Controller
     /**
      * Persetujuan massal ("ACC Semua" / beberapa item terpilih) oleh Validator unit terkait.
      */
-    public function bulkApprove(Request $request, PembaruanKebijakanService $service)
+    public function bulkApprove(
+        Request $request,
+        PembaruanKebijakanService $service,
+        TiketMahasiswaNotificationService $tiketService
+    )
     {
         if (session('user.role') !== 'validator') {
             abort(403);
@@ -523,7 +553,7 @@ class ValidatorController extends Controller
             return back()->with('error', 'Pilih minimal satu pertanyaan untuk disetujui.');
         }
 
-        $result = DB::transaction(function () use ($validated, $userUnit, $validatorId, $service) {
+        $result = DB::transaction(function () use ($validated, $userUnit, $validatorId, $service, $tiketService) {
             $query = Pertanyaan::where('fakultas', $userUnit)
                 ->where('status', Pertanyaan::MENUNGGU_VALIDASI)
                 ->whereNull('status_pembaruan');
@@ -549,6 +579,7 @@ class ValidatorController extends Controller
                 $eligibleIds[] = $item->id;
             }
 
+            $completedTickets = collect();
             if (!empty($eligibleIds)) {
                 Pertanyaan::whereIn('id', $eligibleIds)->update([
                     'status' => Pertanyaan::DISETUJUI,
@@ -560,9 +591,8 @@ class ValidatorController extends Controller
                     'updated_at' => now(),
                 ]);
 
-                \App\Models\PertanyaanLanjutan::whereIn('faq_baru_id', $eligibleIds)
-                    ->where('status', 1)
-                    ->update(['status' => 2]);
+                $approvedFaqs = Pertanyaan::whereIn('id', $eligibleIds)->get();
+                $completedTickets = $tiketService->selesaikanTiketUntukBulkFaqBaru($approvedFaqs);
 
                 foreach ($eligibleIds as $approvedId) {
                     $service->selesaikanNotifikasiPembaruan($approvedId, ['import_excel']);
@@ -572,6 +602,7 @@ class ValidatorController extends Controller
             return [
                 'approved' => count($eligibleIds),
                 'skipped' => $skippedCount,
+                'completed_tickets' => $completedTickets,
             ];
         });
 
@@ -581,13 +612,22 @@ class ValidatorController extends Controller
                 ->with('error', 'Tidak ada pertanyaan yang dapat disetujui secara massal (kemungkinan sudah diproses atau sedang direview Validator lain).');
         }
 
+        $emailFeedback = ['sukses_suffix' => '', 'warning' => null];
+        if (!empty($result['completed_tickets']) && $result['completed_tickets']->isNotEmpty()) {
+            $emailResult = $tiketService->kirimEmailJawabanMahasiswa($result['completed_tickets']);
+            $emailFeedback = $tiketService->formatFlashFeedback($emailResult);
+        }
+
         $msg = "{$result['approved']} pertanyaan berhasil disetujui sekaligus dan langsung tayang di halaman mahasiswa!";
         if ($result['skipped'] > 0) {
             $msg .= " ({$result['skipped']} item dilewati karena sedang direview oleh Validator lain.)";
         }
+        $msg .= $emailFeedback['sukses_suffix'];
 
-        return redirect()
+        $redirect = redirect()
             ->route('validator.index', ['status' => 'perlu_ditinjau'])
             ->with('sukses', $msg);
+
+        return $emailFeedback['warning'] ? $redirect->with('warning', $emailFeedback['warning']) : $redirect;
     }
 }

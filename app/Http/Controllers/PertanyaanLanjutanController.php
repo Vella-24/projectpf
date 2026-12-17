@@ -364,6 +364,34 @@ class PertanyaanLanjutanController extends Controller
                 ->with('error', 'Jawaban sudah dikirim untuk validasi.');
         }
 
+        if (
+            $tugas->jenis_tindak_lanjut === 'perbarui_faq_asal' &&
+            $tugas->pertanyaan &&
+            in_array($tugas->pertanyaan->status_pembaruan, [
+                Pertanyaan::STATUS_PEMBARUAN_MENUNGGU,
+                Pertanyaan::STATUS_PEMBARUAN_PERLU,
+            ], true)
+        ) {
+            if ($tugas->pertanyaan->status_pembaruan === Pertanyaan::STATUS_PEMBARUAN_MENUNGGU) {
+                return redirect()
+                    ->route($routeIndex)
+                    ->with('error', 'Pembaruan FAQ asal sudah dikirim untuk validasi.');
+            }
+
+            if (
+                $userRole === 'data_entry' &&
+                $tugas->pertanyaan->canBeEditedForPolicyUpdateBy((int) session('user.id'), $userUnit)
+            ) {
+                return redirect()
+                    ->route('pertanyaan.edit', $tugas->pertanyaan_id)
+                    ->with('sukses', 'Silakan perbaiki usulan pembaruan jawaban sesuai catatan Validator.');
+            }
+
+            return redirect()
+                ->route($routeIndex)
+                ->with('error', 'Usulan pembaruan FAQ asal sedang menunggu perbaikan melalui menu Kelola Pengetahuan.');
+        }
+
         $tags = Tag::orderBy('nama_tag')->get();
         $kategoris = \App\Models\Kategori::orderBy('nama_kategori')->get();
 
@@ -495,12 +523,11 @@ class PertanyaanLanjutanController extends Controller
 
                 $tugas->update([
                     'jenis_tindak_lanjut' => 'perbarui_faq_asal',
-                    'status' => PertanyaanLanjutan::DIJAWAB,
                 ]);
             });
 
             return redirect()->route($routeIndex)
-                ->with('sukses', 'Pembaruan FAQ asal dikirim ke Validator. Jawaban lama tetap tayang sampai usulan disetujui.');
+                ->with('sukses', 'Pembaruan FAQ asal dikirim ke Validator. Jawaban lama tetap tayang, dan email jawaban resmi akan otomatis dikirim ke mahasiswa setelah Validator menyetujui.');
         }
 
         $allowedActions = $userRole === 'super_admin' ? 'draft,kirim,terbitkan' : 'draft,kirim';
@@ -668,7 +695,7 @@ class PertanyaanLanjutanController extends Controller
             ->route($routeIndex)
             ->with(
                 'sukses',
-                'Jawaban berhasil dikirim dan masuk ke antrean Validator!'
+                'Jawaban berhasil dikirim dan masuk ke antrean Validator! Email jawaban resmi akan otomatis dikirim ke mahasiswa setelah Validator menyetujui.'
             );
     }
 

@@ -37,30 +37,30 @@
     <!-- 3 Kartu Ringkasan (Summary Cards) -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <a href="{{ route('validator.tervalidasi') }}"
-           class="bg-white rounded-2xl p-4 border shadow-2xs transition flex items-center justify-between {{ !request()->filled('status') && request('validated_by') !== 'me' ? 'border-emerald-400 ring-2 ring-emerald-500/15' : 'border-gray-100 hover:border-emerald-300' }}">
+           class="bg-white rounded-2xl p-4 border shadow-2xs transition flex items-center justify-between {{ !request()->filled('status') && request('validated_by') !== 'me' ? 'border-[#741228] ring-2 ring-[#741228]/15' : 'border-gray-100 hover:border-gray-300' }}">
             <div>
                 <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Tayang di Unit Ini</p>
-                <p class="text-2xl font-extrabold text-emerald-700 mt-0.5">{{ $totalTayangUnit ?? 0 }}</p>
+                <p class="text-2xl font-extrabold text-gray-900 mt-0.5">{{ $totalTayangUnit ?? 0 }}</p>
             </div>
-            <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm">✓</span>
+            <span class="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center font-bold text-sm">✓</span>
         </a>
 
         <a href="{{ route('validator.tervalidasi', ['status' => 'dalam_pembaruan']) }}"
-           class="bg-white rounded-2xl p-4 border shadow-2xs transition flex items-center justify-between {{ in_array(request('status'), ['dalam_pembaruan', 'perlu_pembaruan'], true) ? 'border-amber-400 ring-2 ring-amber-500/15' : 'border-gray-100 hover:border-amber-300' }}">
+           class="bg-white rounded-2xl p-4 border shadow-2xs transition flex items-center justify-between {{ in_array(request('status'), ['dalam_pembaruan', 'perlu_pembaruan'], true) ? 'border-[#741228] ring-2 ring-[#741228]/15' : 'border-gray-100 hover:border-gray-300' }}">
             <div>
                 <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Dalam Siklus Pembaruan</p>
-                <p class="text-2xl font-extrabold text-amber-700 mt-0.5">{{ $totalDalamSiklusPembaruan ?? 0 }}</p>
+                <p class="text-2xl font-extrabold text-gray-900 mt-0.5">{{ $totalDalamSiklusPembaruan ?? 0 }}</p>
             </div>
-            <span class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-sm">↻</span>
+            <span class="w-10 h-10 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center font-bold text-sm">↻</span>
         </a>
 
         <a href="{{ route('validator.tervalidasi', ['validated_by' => 'me']) }}"
-           class="bg-white rounded-2xl p-4 border shadow-2xs transition flex items-center justify-between {{ request('validated_by') === 'me' ? 'border-[#741228] ring-2 ring-[#741228]/15' : 'border-gray-100 hover:border-rose-300' }}">
+           class="bg-white rounded-2xl p-4 border shadow-2xs transition flex items-center justify-between {{ request('validated_by') === 'me' ? 'border-[#741228] ring-2 ring-[#741228]/15' : 'border-gray-100 hover:border-gray-300' }}">
             <div>
                 <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Divalidasi oleh Saya</p>
                 <p class="text-2xl font-extrabold text-[#741228] mt-0.5">{{ $totalDivalidasiSaya ?? 0 }}</p>
             </div>
-            <span class="w-10 h-10 rounded-xl bg-rose-50 text-[#741228] flex items-center justify-center font-bold text-sm">★</span>
+            <span class="w-10 h-10 rounded-xl bg-[#741228]/5 text-[#741228] flex items-center justify-center font-bold text-sm">★</span>
         </a>
     </div>
 
@@ -152,7 +152,7 @@
                                 {{ Str::limit(strip_tags($item->isi_jawaban), 120) }}
                             </p>
                             @if($item->is_perlu_pembaruan && $item->catatan_pembaruan)
-                                <p class="text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-lg px-2 py-1 mt-1.5 line-clamp-1">
+                                <p class="text-[11px] text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 mt-1.5 line-clamp-1">
                                     <strong>Arahan:</strong> {{ $item->catatan_pembaruan }}
                                 </p>
                             @endif
@@ -166,17 +166,17 @@
                         </td>
                         <td class="py-4 px-4 whitespace-nowrap">
                             <div class="flex flex-col gap-1 items-start">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-[#FFF5F6] text-[#741228] border border-rose-100">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
                                     {{ $item->kategori->nama_kategori ?? 'Umum' }}
                                 </span>
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold {{ $item->badge_class }}">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full border border-gray-200 bg-white text-[10px] font-semibold text-gray-600">
                                     {{ $item->nama_fakultas }}
                                 </span>
                             </div>
                         </td>
                         <td class="py-4 px-4 whitespace-nowrap">
                             @if($isDirectSuperAdmin)
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
                                     Langsung oleh Super Admin
                                 </span>
                                 <p class="text-[11px] text-gray-400 mt-1">{{ $item->user->name ?? 'Super Admin' }}</p>
@@ -186,11 +186,11 @@
                                     <strong class="font-bold">{{ $item->user->name ?? 'Data Entry' }}</strong>
                                 </p>
                                 @if($item->disetujuiOleh && $item->disetujuiOleh->role === 'super_admin')
-                                    <p class="text-[11px] text-indigo-700 font-semibold mt-0.5">
+                                    <p class="text-[11px] text-gray-600 font-semibold mt-0.5">
                                         Validasi: Langsung oleh Super Admin
                                     </p>
                                 @elseif($item->disetujuiOleh)
-                                    <p class="text-[11px] text-emerald-700 font-semibold mt-0.5">
+                                    <p class="text-[11px] text-gray-600 font-semibold mt-0.5">
                                         Validator: {{ $item->disetujuiOleh->name }}
                                     </p>
                                 @else
@@ -202,17 +202,17 @@
                         </td>
                         <td class="py-4 px-4 text-center whitespace-nowrap">
                             @if($item->is_perlu_pembaruan)
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-300">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                                     Perlu Pembaruan
                                 </span>
                             @elseif($item->is_pembaruan_menunggu_validasi)
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-[#741228] border border-gray-200">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-[#741228]"></span>
                                     Pembaruan Ditinjau
                                 </span>
                             @else
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
                                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                     Tayang
                                 </span>
@@ -229,19 +229,19 @@
                                 @if(!$item->status_pembaruan)
                                     <button type="button"
                                             onclick="openModalMintaPembaruan({{ $item->id }})"
-                                            class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800 hover:bg-amber-100 transition cursor-pointer whitespace-nowrap"
+                                            class="px-2.5 py-1.5 rounded-lg bg-[#741228]/5 border border-[#741228]/20 text-xs font-bold text-[#741228] hover:bg-[#741228]/10 transition cursor-pointer whitespace-nowrap"
                                             title="Minta pembaruan kebijakan baru ke Data Entry unit">
                                         Minta Pembaruan
                                     </button>
                                 @elseif($item->is_perlu_pembaruan)
                                     <a href="{{ route('validator.index', ['status' => 'menunggu_data_entry', 'selected' => $item->id]) }}"
-                                       class="px-2.5 py-1.5 rounded-lg bg-amber-50/70 border border-amber-200 text-[11px] font-bold text-amber-700 hover:bg-amber-100 transition whitespace-nowrap"
+                                       class="px-2.5 py-1.5 rounded-lg bg-gray-100 border border-gray-200 text-[11px] font-bold text-gray-700 hover:bg-gray-200/70 transition whitespace-nowrap"
                                        title="Pantau progres Data Entry di Antrean Validasi">
                                         Pantau Progres
                                     </a>
                                 @else
                                     <a href="{{ route('validator.index', ['status' => 'perlu_ditinjau', 'selected' => $item->id]) }}"
-                                       class="px-2.5 py-1.5 rounded-lg bg-purple-50 border border-purple-200 text-[11px] font-bold text-purple-700 hover:bg-purple-100 transition whitespace-nowrap"
+                                       class="px-2.5 py-1.5 rounded-lg bg-[#741228] text-[11px] font-bold text-white hover:bg-[#5e0d1f] transition whitespace-nowrap"
                                        title="Periksa usulan pembaruan di Antrean Validasi">
                                         Tinjau Revisi
                                     </a>
@@ -291,7 +291,7 @@
         <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl border border-gray-100 space-y-4">
             <div class="flex items-center justify-between pb-3 border-b border-gray-100">
                 <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                    <div class="w-8 h-8 rounded-xl bg-gray-100 text-gray-700 flex items-center justify-center shrink-0">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                     </div>
                     <h3 class="text-base font-extrabold text-gray-900">Minta Pembaruan Kebijakan</h3>
@@ -307,7 +307,7 @@
                     <p class="text-[11px] text-gray-400 mb-2">Tuliskan instruksi atau poin kebijakan baru yang harus disesuaikan oleh Data Entry unit.</p>
                     <textarea id="modalCatatanPembaruan" name="catatan_pembaruan" rows="4" required placeholder="Contoh: Perbarui jawaban sesuai SK Rektor terbaru mengenai perpanjangan masa pembayaran..." class="w-full p-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-800 focus:bg-white focus:outline-none focus:border-[#741228] transition leading-relaxed"></textarea>
                 </div>
-                <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 font-medium leading-relaxed">
+                <div class="p-3 bg-gray-50 rounded-xl border border-gray-200 text-[11px] text-gray-700 font-medium leading-relaxed">
                     <strong>Alur Otomatis:</strong> Tugas akan dikirim ke Data Entry pembuat awal (jika masih aktif) atau masuk ke <strong>Antrean Bersama Unit</strong>. Selama revisi dikerjakan, jawaban lama <u>tetap tayang</u> di halaman mahasiswa dan progresnya tampil pada filter <strong>Menunggu Data Entry</strong> di menu Antrean Validasi.
                 </div>
                 <div class="flex items-center justify-end gap-2 pt-2">

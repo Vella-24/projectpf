@@ -9,7 +9,9 @@ use App\Models\RiwayatJawaban;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use App\Mail\JawabanPertanyaanMahasiswaMail;
 use Tests\TestCase;
 
 class PembaruanKebijakanDanArsipTest extends TestCase
@@ -744,12 +746,16 @@ class PembaruanKebijakanDanArsipTest extends TestCase
 
     public function test_data_entry_can_submit_origin_faq_update_for_validation_without_replacing_live_answer(): void
     {
+        Mail::fake();
+
         $staff = $this->makeUser('data_entry', '16');
+        $validator = $this->makeUser('validator', '16');
         $faq = $this->createPublishedQuestion($staff, '16', 'Kebijakan praktik', 'Jawaban yang sedang tayang');
         $ticket = \App\Models\PertanyaanLanjutan::create([
             'pertanyaan_id' => $faq->id,
             'email_mahasiswa' => 'mahasiswa@example.test',
             'nrp' => '161234567',
+            'kanal' => 'lanjutan_faq',
             'isi_pertanyaan' => 'Bagian syarat praktik masih membingungkan.',
             'fakultas' => '16',
             'data_entry_id' => $staff->id,
@@ -780,12 +786,346 @@ class PembaruanKebijakanDanArsipTest extends TestCase
         $this->assertSame('Jawaban yang sedang tayang', $faq->isi_jawaban);
         $this->assertSame('Jawaban yang diperjelas untuk mahasiswa.', $faq->draft_jawaban);
         $this->assertSame(\App\Models\Pertanyaan::STATUS_PEMBARUAN_MENUNGGU, $faq->status_pembaruan);
-        $this->assertSame(\App\Models\PertanyaanLanjutan::DIJAWAB, (int) $ticket->status);
+        $this->assertSame(\App\Models\PertanyaanLanjutan::SEDANG_DITANGANI, (int) $ticket->status);
+        $this->assertSame('perbarui_faq_asal', $ticket->jenis_tindak_lanjut);
+        Mail::assertNothingSent();
+
+        // Saat masih menunggu validasi, tombol jawab dikunci dan tampil "Menunggu Validasi"
+        $this->withSession($this->sessionFor($staff))
+            ->get(route('pertanyaanLanjutan.index'))
+            ->assertOk()
+            ->assertSee('Menunggu Validasi');
+
+        $this->withSession($this->sessionFor($staff))
+            ->get(route('pertanyaanLanjutan.jawab', $ticket->id))
+            ->assertRedirect(route('pertanyaanLanjutan.index'))
+            ->assertSessionHas('error');
+
         $this->assertDatabaseHas('notifikasis', [
             'role' => 'validator',
             'pertanyaan_id' => $faq->id,
             'tipe' => 'pembaruan_menunggu',
         ]);
+
+        // Jika Validator menolak terlebih dahulu, tiket tetap SEDANG_DITANGANI dan email belum dikirim
+        $this->withSession($this->sessionFor($validator))
+            ->post(route('validator.ambilReview', $faq->id))
+            ->assertRedirect();
+
+        $this->withSession($this->sessionFor($validator))
+            ->put(route('validator.updateStatus', $faq->id), [
+                'status' => Pertanyaan::DITOLAK,
+                'catatan_validator' => 'Tambahkan detail kontak lab.',
+            ])
+            ->assertRedirect();
+
+        $ticket->refresh();
+        $this->assertSame(\App\Models\PertanyaanLanjutan::SEDANG_DITANGANI, (int) $ticket->status);
+        Mail::assertNothingSent();
+
+        // Data Entry diarahkan ke halaman edit pembaruan untuk memperbaiki usulan
+        $this->withSession($this->sessionFor($staff))
+            ->get(route('pertanyaanLanjutan.index'))
+            ->assertOk()
+            ->assertSee('Perbaiki Usulan Pembaruan');
+
+        $this->withSession($this->sessionFor($staff))
+            ->get(route('pertanyaanLanjutan.jawab', $ticket->id))
+            ->assertRedirect(route('pertanyaan.edit', $faq->id));
+
+        $this->withSession($this->sessionFor($staff))
+            ->put(route('pertanyaan.update', $faq->id), [
+                'isi_jawaban' => 'Jawaban final yang diperjelas lengkap dengan kontak lab.',
+                'tags' => ['praktik'],
+            ])
+            ->assertRedirect(route('pertanyaan.index'));
+
+        Mail::assertNothingSent();
+
+        // Tepat saat Validator menyetujui pembaruan, email resmi dikirim & tiket ditandai DIJAWAB
+        $this->withSession($this->sessionFor($validator))
+            ->post(route('validator.ambilReview', $faq->id))
+            ->assertRedirect();
+
+        $this->withSession($this->sessionFor($validator))
+            ->put(route('validator.updateStatus', $faq->id), [
+                'status' => Pertanyaan::DISETUJUI,
+                'catatan_validator' => 'Sudah lengkap.',
+            ])
+            ->assertRedirect();
+
+        $ticket->refresh();
+        $faq->refresh();
+        $this->assertSame('Jawaban final yang diperjelas lengkap dengan kontak lab.', $faq->isi_jawaban);
+        $this->assertSame(\App\Models\PertanyaanLanjutan::DIJAWAB, (int) $ticket->status);
+        $this->assertSame('Jawaban final yang diperjelas lengkap dengan kontak lab.', $ticket->jawaban);
+
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, 1);
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, function (JawabanPertanyaanMahasiswaMail $mail) use ($ticket, $faq) {
+            $html = $mail->render();
+
+            return $mail->hasTo('mahasiswa@example.test')
+                && $mail->jenisTindakLanjut === 'perbarui_faq_asal'
+                && $mail->tiket->id === $ticket->id
+                && $mail->faq->id === $faq->id
+                && str_contains($html, 'Jawaban final yang diperjelas lengkap dengan kontak lab.')
+                && str_contains($html, 'Kebijakan praktik');
+        });
+    }
+
+    public function test_faq_baru_from_both_student_channels_emails_student_only_on_validator_approval_including_bulk_approve(): void
+    {
+        Mail::fake();
+
+        $de16 = $this->makeUser('data_entry', '16');
+        $val16 = $this->makeUser('validator', '16');
+        $deUmum = $this->makeUser('data_entry', 'umum');
+        $valUmum = $this->makeUser('validator', 'umum');
+
+        $faqAsal = $this->createPublishedQuestion($de16, '16', 'Syarat Sidang FT', 'Jawaban awal sidang');
+
+        // 1) Kanal Tanya Lanjutan lewat FAQ -> tindak_lanjut = faq_baru -> ditolak dulu -> direvisi -> disetujui
+        $tiketLanjutan = \App\Models\PertanyaanLanjutan::create([
+            'pertanyaan_id' => $faqAsal->id,
+            'kategori_id' => $this->kategori->id,
+            'nama_mahasiswa' => 'Rina Teknik',
+            'email_mahasiswa' => 'rina.ft@example.test',
+            'nrp' => '160422001',
+            'kanal' => 'lanjutan_faq',
+            'isi_pertanyaan' => 'Apakah ada batas waktu unggah revisi sidang?',
+            'fakultas' => '16',
+            'data_entry_id' => $de16->id,
+            'status' => \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI,
+        ]);
+
+        $this->withSession($this->sessionFor($de16))
+            ->post(route('pertanyaanLanjutan.simpanJawaban', $tiketLanjutan->id), [
+                'tindak_lanjut' => 'faq_baru',
+                'judul_pertanyaan' => 'Batas waktu unggah revisi sidang FT',
+                'isi_jawaban' => 'Draft pertama revisi sidang.',
+                'aksi' => 'kirim',
+                'tags' => ['sidang'],
+            ])
+            ->assertRedirect(route('pertanyaanLanjutan.index'));
+
+        $tiketLanjutan->refresh();
+        $faqBaruLanjutan = Pertanyaan::findOrFail($tiketLanjutan->faq_baru_id);
+        $this->assertSame(\App\Models\PertanyaanLanjutan::SEDANG_DITANGANI, (int) $tiketLanjutan->status);
+        Mail::assertNothingSent();
+
+        // Tolak dulu -> tetap SEDANG_DITANGANI, belum ada email
+        $this->withSession($this->sessionFor($val16))
+            ->post(route('validator.ambilReview', $faqBaruLanjutan->id));
+        $this->withSession($this->sessionFor($val16))
+            ->put(route('validator.updateStatus', $faqBaruLanjutan->id), [
+                'status' => Pertanyaan::DITOLAK,
+                'catatan_validator' => 'Sebutkan jumlah hari kerja.',
+            ]);
+
+        $tiketLanjutan->refresh();
+        $this->assertSame(\App\Models\PertanyaanLanjutan::SEDANG_DITANGANI, (int) $tiketLanjutan->status);
+        Mail::assertNothingSent();
+
+        // Data Entry revisi lalu kirim ulang
+        $this->withSession($this->sessionFor($de16))
+            ->post(route('pertanyaanLanjutan.simpanJawaban', $tiketLanjutan->id), [
+                'tindak_lanjut' => 'faq_baru',
+                'judul_pertanyaan' => 'Batas waktu unggah revisi sidang FT',
+                'isi_jawaban' => 'Maksimal 14 hari kerja setelah pelaksanaan sidang.',
+                'aksi' => 'kirim',
+                'tags' => ['sidang', 'revisi'],
+            ])
+            ->assertRedirect(route('pertanyaanLanjutan.index'));
+
+        Mail::assertNothingSent();
+
+        // Validator menyetujui -> email dikirim & tiket DIJAWAB
+        $this->withSession($this->sessionFor($val16))
+            ->post(route('validator.ambilReview', $faqBaruLanjutan->id));
+        $this->withSession($this->sessionFor($val16))
+            ->put(route('validator.updateStatus', $faqBaruLanjutan->id), [
+                'status' => Pertanyaan::DISETUJUI,
+                'catatan_validator' => 'ACC tayang.',
+            ])
+            ->assertRedirect();
+
+        $tiketLanjutan->refresh();
+        $this->assertSame(\App\Models\PertanyaanLanjutan::DIJAWAB, (int) $tiketLanjutan->status);
+        $this->assertSame('Maksimal 14 hari kerja setelah pelaksanaan sidang.', $tiketLanjutan->jawaban);
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, function (JawabanPertanyaanMahasiswaMail $mail) {
+            return $mail->hasTo('rina.ft@example.test')
+                && $mail->jenisTindakLanjut === 'faq_baru'
+                && str_contains($mail->render(), 'Maksimal 14 hari kerja setelah pelaksanaan sidang.');
+        });
+
+        // 2) Kanal Ajukan Pertanyaan Baru (Umum) -> tindak_lanjut = faq_baru -> bulkApprove (selected)
+        $tiketAjukan = \App\Models\PertanyaanLanjutan::create([
+            'pertanyaan_id' => null,
+            'kategori_id' => null,
+            'nama_mahasiswa' => 'Budi Umum',
+            'email_mahasiswa' => 'budi.umum@example.test',
+            'nrp' => '120422002',
+            'kanal' => 'ajukan_umum',
+            'isi_pertanyaan' => 'Di mana lokasi pengambilan KTM baru?',
+            'fakultas' => 'umum',
+            'data_entry_id' => $deUmum->id,
+            'status' => \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI,
+        ]);
+
+        $this->withSession($this->sessionFor($deUmum))
+            ->post(route('pertanyaanLanjutan.simpanJawaban', $tiketAjukan->id), [
+                'tindak_lanjut' => 'faq_baru',
+                'kategori_id' => $this->kategori->id,
+                'judul_pertanyaan' => 'Lokasi pengambilan KTM baru mahasiswa',
+                'isi_jawaban' => 'KTM baru dapat diambil di Gedung Perpustakaan lantai 1.',
+                'aksi' => 'kirim',
+                'tags' => ['ktm'],
+            ])
+            ->assertRedirect(route('pertanyaanLanjutan.index'));
+
+        $tiketAjukan->refresh();
+        $faqBaruAjukan = Pertanyaan::findOrFail($tiketAjukan->faq_baru_id);
+        $this->assertSame(\App\Models\PertanyaanLanjutan::SEDANG_DITANGANI, (int) $tiketAjukan->status);
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, 1);
+
+        $this->withSession($this->sessionFor($valUmum))
+            ->post(route('validator.bulkApprove'), [
+                'mode' => 'selected',
+                'pertanyaan_ids' => [$faqBaruAjukan->id],
+            ])
+            ->assertRedirect(route('validator.index', ['status' => 'perlu_ditinjau']));
+
+        $tiketAjukan->refresh();
+        $this->assertSame(\App\Models\PertanyaanLanjutan::DIJAWAB, (int) $tiketAjukan->status);
+        $this->assertSame('KTM baru dapat diambil di Gedung Perpustakaan lantai 1.', $tiketAjukan->jawaban);
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, 2);
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, function (JawabanPertanyaanMahasiswaMail $mail) {
+            return $mail->hasTo('budi.umum@example.test')
+                && $mail->jenisTindakLanjut === 'faq_baru'
+                && str_contains($mail->render(), 'KTM baru dapat diambil di Gedung Perpustakaan lantai 1.');
+        });
+    }
+
+    public function test_sequential_perbarui_faq_asal_tickets_email_only_active_student_and_regular_update_sends_no_email(): void
+    {
+        Mail::fake();
+
+        $de = $this->makeUser('data_entry', '16');
+        $val = $this->makeUser('validator', '16');
+        $faq = $this->createPublishedQuestion($de, '16', 'Aturan Presensi Kuliah', 'Minimal kehadiran 75%.');
+
+        // Tiket #1 pada FAQ yang sama
+        $tiket1 = \App\Models\PertanyaanLanjutan::create([
+            'pertanyaan_id' => $faq->id,
+            'email_mahasiswa' => 'mhs1@example.test',
+            'nrp' => '160422011',
+            'kanal' => 'lanjutan_faq',
+            'isi_pertanyaan' => 'Bagaimana izin sakit untuk presensi?',
+            'fakultas' => '16',
+            'data_entry_id' => $de->id,
+            'status' => \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI,
+        ]);
+
+        $this->withSession($this->sessionFor($de))
+            ->post(route('pertanyaanLanjutan.simpanJawaban', $tiket1->id), [
+                'tindak_lanjut' => 'perbarui_faq_asal',
+                'isi_jawaban' => 'Minimal 75%, surat dokter diserahkan maks 3 hari.',
+            ])->assertRedirect();
+
+        $this->withSession($this->sessionFor($val))->post(route('validator.ambilReview', $faq->id));
+        $this->withSession($this->sessionFor($val))->put(route('validator.updateStatus', $faq->id), [
+            'status' => Pertanyaan::DISETUJUI,
+        ])->assertRedirect();
+
+        // Tiket #2 pada FAQ yang sama (tidak bentrok UNIQUE faq_baru_id)
+        $tiket2 = \App\Models\PertanyaanLanjutan::create([
+            'pertanyaan_id' => $faq->id,
+            'email_mahasiswa' => 'mhs2@example.test',
+            'nrp' => '160422012',
+            'kanal' => 'lanjutan_faq',
+            'isi_pertanyaan' => 'Apakah surat dokter boleh format PDF?',
+            'fakultas' => '16',
+            'data_entry_id' => $de->id,
+            'status' => \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI,
+        ]);
+
+        $this->withSession($this->sessionFor($de))
+            ->post(route('pertanyaanLanjutan.simpanJawaban', $tiket2->id), [
+                'tindak_lanjut' => 'perbarui_faq_asal',
+                'isi_jawaban' => 'Minimal 75%, surat dokter PDF diunggah maks 3 hari.',
+            ])->assertRedirect();
+
+        $this->withSession($this->sessionFor($val))->post(route('validator.ambilReview', $faq->id));
+        $this->withSession($this->sessionFor($val))->put(route('validator.updateStatus', $faq->id), [
+            'status' => Pertanyaan::DISETUJUI,
+        ])->assertRedirect();
+
+        $this->assertSame(\App\Models\PertanyaanLanjutan::DIJAWAB, (int) $tiket1->fresh()->status);
+        $this->assertSame(\App\Models\PertanyaanLanjutan::DIJAWAB, (int) $tiket2->fresh()->status);
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, 2);
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, fn ($mail) => $mail->hasTo('mhs1@example.test'));
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, fn ($mail) => $mail->hasTo('mhs2@example.test'));
+
+        // Pembaruan rutin dari Validator tanpa tiket mahasiswa -> tidak boleh kirim email
+        $this->withSession($this->sessionFor($val))
+            ->post(route('pertanyaan.mintaPembaruan', $faq->id), [
+                'catatan_pembaruan' => 'Rapikan kalimat saja.',
+            ]);
+        $this->withSession($this->sessionFor($de))
+            ->put(route('pertanyaan.update', $faq->id), [
+                'isi_jawaban' => 'Minimal kehadiran 75%. Surat dokter PDF diunggah maksimal 3 hari kerja.',
+            ]);
+        $this->withSession($this->sessionFor($val))->post(route('validator.ambilReview', $faq->id));
+        $this->withSession($this->sessionFor($val))->put(route('validator.updateStatus', $faq->id), [
+            'status' => Pertanyaan::DISETUJUI,
+        ]);
+
+        Mail::assertSent(JawabanPertanyaanMahasiswaMail::class, 2);
+    }
+
+    public function test_validator_approval_still_commits_when_student_email_delivery_fails(): void
+    {
+        $de = $this->makeUser('data_entry', '16');
+        $val = $this->makeUser('validator', '16');
+
+        $tiket = \App\Models\PertanyaanLanjutan::create([
+            'pertanyaan_id' => null,
+            'email_mahasiswa' => 'gagal@example.test',
+            'nrp' => '160422099',
+            'kanal' => 'ajukan_fakultas',
+            'isi_pertanyaan' => 'Pertanyaan dengan kegagalan SMTP.',
+            'fakultas' => '16',
+            'data_entry_id' => $de->id,
+            'status' => \App\Models\PertanyaanLanjutan::SEDANG_DITANGANI,
+        ]);
+
+        $this->withSession($this->sessionFor($de))
+            ->post(route('pertanyaanLanjutan.simpanJawaban', $tiket->id), [
+                'tindak_lanjut' => 'faq_baru',
+                'kategori_id' => $this->kategori->id,
+                'judul_pertanyaan' => 'Prosedur uji SMTP gagal',
+                'isi_jawaban' => 'Tetap harus tayang walau SMTP gagal.',
+                'aksi' => 'kirim',
+            ])->assertRedirect();
+
+        $faqBaru = Pertanyaan::findOrFail($tiket->fresh()->faq_baru_id);
+
+        Mail::shouldReceive('to')
+            ->once()
+            ->with('gagal@example.test')
+            ->andThrow(new \RuntimeException('SMTP connection refused'));
+
+        $this->withSession($this->sessionFor($val))->post(route('validator.ambilReview', $faqBaru->id));
+        $this->withSession($this->sessionFor($val))
+            ->put(route('validator.updateStatus', $faqBaru->id), [
+                'status' => Pertanyaan::DISETUJUI,
+            ])
+            ->assertRedirect(route('validator.index', ['status' => 'perlu_ditinjau']))
+            ->assertSessionHas('sukses')
+            ->assertSessionHas('warning');
+
+        $this->assertSame(Pertanyaan::DISETUJUI, (int) $faqBaru->fresh()->status);
+        $this->assertSame(\App\Models\PertanyaanLanjutan::DIJAWAB, (int) $tiket->fresh()->status);
     }
 
     public function test_data_entry_can_send_a_personal_email_and_complete_the_ticket(): void
